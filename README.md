@@ -95,6 +95,11 @@ to **Unhealthy** or **Exited**, or **Latest Doco-CD run** changing to **Failed**
 - **Running** means Docker reports a running container. Configure a Docker
   health check for that container to get application-level health.
 
+## License
+
+dococd-assistant is licensed under the [Apache License 2.0](LICENSE).
+
+
 ## Artwork
 
 The [Doco-CD icon](https://doco.cd/latest/images/doco-cd_containers.svg) comes from
