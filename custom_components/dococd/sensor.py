@@ -21,7 +21,7 @@ async def async_setup_entry(
     coordinator = entry.runtime_data
     seen_projects: set[str] = set()
     seen_containers: set[tuple[str, str]] = set()
-    async_add_entities([DocoRunSensor(entry)])
+    async_add_entities([DocoRunSensor(entry), UnhealthyCount(entry, "unhealthy_count")])
 
     @callback
     def add_projects() -> None:
@@ -44,6 +44,20 @@ async def async_setup_entry(
     entry.async_on_unload(coordinator.async_add_listener(add_projects))
 
 
+class UnhealthyCount(DocoEntity, SensorEntity):
+    """Count containers with a failed Docker health check on this machine."""
+
+    _attr_translation_key = "unhealthy_count"
+
+    @property
+    def native_value(self) -> int:
+        return len(self.coordinator.data.unhealthy)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, list[str]]:
+        return {"containers": self.coordinator.data.unhealthy}
+
+
 class DocoRunSensor(DocoEntity, SensorEntity):
     """Show the latest observed Doco-CD run or the latest run targeting a project."""
 
@@ -58,8 +72,12 @@ class DocoRunSensor(DocoEntity, SensorEntity):
     @property
     def available(self) -> bool:
         """Require a successful refresh and a present project."""
-        return super().available and (
-            self._project is None or self._project in self.coordinator.data.projects
+        return (
+            super().available
+            and self.coordinator.data.runs_available
+            and (
+                self._project is None or self._project in self.coordinator.data.projects
+            )
         )
 
     @property

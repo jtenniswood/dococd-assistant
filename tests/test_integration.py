@@ -45,6 +45,7 @@ class DocoServer:
     url: str = ""
     key: str = "secret"
     permitted: bool = True
+    runs_down: bool = False
     down: set[str] = field(default_factory=set)
     projects: dict = field(default_factory=dict)
     runs: list[dict] = field(default_factory=list)
@@ -57,6 +58,8 @@ class DocoServer:
             return web.json_response({"error": "forbidden"}, status=403)
         path = request.match_info["path"]
         if path == "runs":
+            if self.runs_down:
+                return web.json_response({}, status=503)
             return web.json_response({"content": self.runs, "job_id": "request"})
         context = request.query.get("context", "default")
         if context in self.down:
@@ -114,10 +117,21 @@ async def add_machine(hass, server, name, context="", key="secret"):
     result = await hass.config_entries.flow.async_init(
         "dococd", context={"source": "user"}
     )
-    return await hass.config_entries.flow.async_configure(
+    result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
         {"name": name, "url": server.url, "context": context, "api_key": key},
     )
+
+    if result.get("step_id") == "confirm":
+        expected = sum(
+            len(items) for items in server.projects[context or "default"].values()
+        )
+        preview = result["description_placeholders"]
+        assert preview["summary"] == str(expected)
+        if expected:
+            assert "photos-web-1" in preview["preview"]
+        return await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    return result
 
 
 def state(hass, platform, entry, suffix):
@@ -270,3 +284,31 @@ async def test_two_doco_cd_addresses(hass, server):
         suffix = "photos:container:photos-web-1"
         assert state(hass, "sensor", first_entry, suffix).state == "healthy"
         assert state(hass, "sensor", second_entry, suffix).state == "starting"
+
+
+async def test_health_during_history_outage(hass, server):
+    """Docker health remains current even when run history fails."""
+    server.projects = {"default": {"photos": [container("healthy")]}}
+    entry = (await add_machine(hass, server, "NAS"))["result"]
+    await hass.async_block_till_done()
+    assert state(hass, "sensor", entry, "unhealthy_count").state == "0"
+    server.runs_down = True
+    server.projects["default"]["photos"] = [container("unhealthy")]
+    await entry.runtime_data.async_refresh()
+    count = state(hass, "sensor", entry, "unhealthy_count")
+    assert count.state == "1"
+    assert count.attributes["containers"] == ["photos-web-1"]
+    assert (
+        state(hass, "sensor", entry, "photos:container:photos-web-1").state
+        == "unhealthy"
+    )
+    assert state(hass, "sensor", entry, "deployment").state == "unavailable"
+    assert state(hass, "sensor", entry, "photos:deployment").state == "unavailable"
+    server.runs_down = False
+    server.projects["default"]["photos"] = [container()]
+    await entry.runtime_data.async_refresh()
+    assert state(hass, "sensor", entry, "unhealthy_count").state == "0"
+    assert (
+        state(hass, "sensor", entry, "photos:container:photos-web-1").state == "running"
+    )
+    assert state(hass, "sensor", entry, "deployment").state == "no_runs"
