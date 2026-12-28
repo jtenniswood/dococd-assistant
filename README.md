@@ -13,7 +13,7 @@ The integration uses the Doco-CD REST API and checks each machine every 60 secon
 - **A server address** that Home Assistant can reach. For example, a local IP address like `192.168.1.50` with port `8080` published, or an existing HTTPS address.
 - **A Doco-CD API key** with permission to inspect projects and read deployment history. One key can cover several machines managed by the same Doco-CD server.
 
-You can skip straight to [connecting a machine](#connect-a-machine) after installation if you already have the address and key. You only need the Doco-CD HTTP API. Port 9120 is for metrics and can stay closed.
+You can skip straight to [connecting a machine](#connect-a-machine) after installation if you already have the address and key. Health and deployment monitoring use the Doco-CD HTTP API. Port 9120 can stay closed.
 
 For **Healthy** or **Unhealthy** readings, each container needs a Docker health check. Without one, you still get its status, such as **Running** or **Exited**.
 
@@ -139,6 +139,25 @@ If deployment history becomes unavailable, container health continues to refresh
 
 To get alerts, add a Home Assistant automation for **Container status** changing
 to **Unhealthy** or **Exited**, or **Latest Doco-CD run** changing to **Failed**.
+
+## Add container resource sensors
+
+1. Run [cAdvisor](https://github.com/google/cadvisor#quick-start) on each Docker
+   machine whose CPU, memory, network and disk activity you want to monitor.
+   If Doco-CD uses port 8080, change the cAdvisor port mapping to an unused port,
+   such as `192.168.1.50:8091:8080` with your Docker machine's LAN IP. Make this
+   address reachable from Home Assistant on your private network.
+2. In Home Assistant, go to **Settings → Devices & services → Doco-CD**.
+   Open **Configure** for that machine and enter its **cAdvisor address**, such as
+   `http://192.168.1.50:8091`. Each machine uses its own cAdvisor address,
+   even when several machines share one Doco-CD server.
+
+Resource sensors appear under the same Compose project devices as container
+status. They use the machine's check interval. CPU uses 100% for one fully
+used core, and memory shows the working set. Network and disk sensors show
+cumulative transferred bytes since the container started. Readings are
+unavailable when a container is stopped or cAdvisor cannot report that metric.
+Container health and deployment monitoring continue during cAdvisor outages.
 
 ## Troubleshooting
 

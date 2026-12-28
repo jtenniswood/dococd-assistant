@@ -72,12 +72,18 @@
       "init": {
         "title": "Monitoring settings",
         "data": {
-          "poll_interval": "Check interval (seconds)"
+          "poll_interval": "Check interval (seconds)",
+          "cadvisor_url": "cAdvisor address (optional)"
         },
         "data_description": {
-          "poll_interval": "How often Home Assistant checks this machine for container and deployment status."
+          "poll_interval": "How often Home Assistant checks this machine for container and deployment status.",
+          "cadvisor_url": "Enter the full URL for cAdvisor on this Docker machine, such as http://192.168.1.50:8091. Leave blank for health and deployment monitoring only."
         }
       }
+    },
+    "error": {
+      "invalid_stats_url": "Enter a full HTTP or HTTPS address without credentials or query parameters.",
+      "stats_unreachable": "Could not read cAdvisor's stats API. Check the address and that Home Assistant can reach it."
     }
   },
   "entity": {
@@ -127,6 +133,24 @@
       },
       "unhealthy_count": {
         "name": "Unhealthy containers"
+      },
+      "container_cpu": {
+        "name": "{container} CPU usage"
+      },
+      "container_memory": {
+        "name": "{container} memory usage"
+      },
+      "container_network_received": {
+        "name": "{container} network received"
+      },
+      "container_network_sent": {
+        "name": "{container} network sent"
+      },
+      "container_disk_read": {
+        "name": "{container} disk read"
+      },
+      "container_disk_written": {
+        "name": "{container} disk written"
       }
     }
   }

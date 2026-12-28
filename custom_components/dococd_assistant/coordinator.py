@@ -1,6 +1,7 @@
 """Poll Doco-CD independently for each configured machine."""
 
 import logging
+from dataclasses import replace
 from datetime import timedelta
 
 from homeassistant.config_entries import ConfigEntry
@@ -12,7 +13,14 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from yarl import URL
 
 from .api import DocoAuthError, DocoClient, DocoError, Snapshot
-from .const import CONF_CONTEXT, CONF_POLL_INTERVAL, DEFAULT_POLL_INTERVAL, DOMAIN
+from .cadvisor import CAdvisorClient, CAdvisorError
+from .const import (
+    CONF_CADVISOR_URL,
+    CONF_CONTEXT,
+    CONF_POLL_INTERVAL,
+    DEFAULT_POLL_INTERVAL,
+    DOMAIN,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -35,17 +43,31 @@ class DocoCoordinator(DataUpdateCoordinator[Snapshot]):
             ),
             always_update=False,
         )
+        session = async_get_clientsession(hass)
         self.client = DocoClient(
-            async_get_clientsession(hass),
+            session,
             URL(entry.data[CONF_URL]),
             entry.data[CONF_API_KEY],
             entry.data[CONF_CONTEXT],
         )
+        stats_url = entry.options.get(CONF_CADVISOR_URL)
+        self.stats_client = (
+            CAdvisorClient(session, URL(stats_url)) if stats_url else None
+        )
 
     async def _async_update_data(self) -> Snapshot:
         try:
-            return await self.client.async_fetch(require_runs=False)
+            snapshot = await self.client.async_fetch(require_runs=False)
         except DocoAuthError as err:
             raise ConfigEntryAuthFailed(str(err)) from err
         except DocoError as err:
             raise UpdateFailed(str(err)) from err
+
+        if self.stats_client is None:
+            return snapshot
+        try:
+            metrics = await self.stats_client.async_fetch()
+        except CAdvisorError as err:
+            _LOGGER.debug("Container resource readings unavailable: %s", err)
+            return snapshot
+        return replace(snapshot, container_metrics=metrics)

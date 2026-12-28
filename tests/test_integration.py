@@ -50,6 +50,17 @@ class DocoServer:
     down: set[str] = field(default_factory=set)
     projects: dict = field(default_factory=dict)
     runs: list[dict] = field(default_factory=list)
+    stats_url: str = ""
+    stats_down: bool = False
+    stats: dict = field(default_factory=dict)
+
+    async def get_stats(self, request: web.Request) -> web.Response:
+        assert request.method == "GET"
+        assert "x-api-key" not in request.headers
+        assert request.query == {"type": "docker", "recursive": "true", "count": "2"}
+        if self.stats_down:
+            return web.json_response({}, status=503)
+        return web.json_response(self.stats)
 
     async def get(self, request: web.Request) -> web.Response:
         assert request.method == "GET"
@@ -109,8 +120,10 @@ async def server():
     instance = DocoServer()
     app = web.Application()
     app.router.add_get("/proxy/v1/api/{path:.*}", instance.get, allow_head=False)
+    app.router.add_get("/monitor/api/v2.0/stats", instance.get_stats, allow_head=False)
     async with TestServer(app) as test_server:
         instance.url = str(test_server.make_url("/proxy/"))
+        instance.stats_url = str(test_server.make_url("/monitor/"))
         yield instance
 
 
@@ -307,6 +320,97 @@ async def test_large_inventory_and_monitoring_options(hass, server):
     assert remote.runtime_data.update_interval == timedelta(seconds=60)
     result = await hass.config_entries.options.async_init(local.entry_id)
     assert result["data_schema"]({}) == {"poll_interval": 90}
+
+
+async def test_optional_container_resource_sensors(hass, server):
+    """Match readings by Docker ID and keep health working through a stats outage."""
+    container_id = "a" * 64
+    replacement_id = "b" * 64
+    local_container = {**container("healthy"), "ID": container_id}
+    server.projects = {
+        "default": {"photos": [local_container]},
+        "remote": {"photos": [{**container(), "ID": replacement_id}]},
+    }
+    sample = {
+        "cpu_inst": {"usage": {"total": 1_250_000_000}},
+        "has_memory": True,
+        "memory": {"working_set": 2_097_152},
+        "network": {
+            "interfaces": [
+                {"rx_bytes": 1_048_576, "tx_bytes": 0},
+                {"rx_bytes": 2_097_152, "tx_bytes": 1_048_576},
+            ]
+        },
+        "diskio": {"io_service_bytes": [{"stats": {"Read": 4_194_304, "Write": 0}}]},
+    }
+    server.stats = {
+        f"/system.slice/docker-{container_id}.scope": [{}, sample],
+        f"/docker/{replacement_id}": [
+            {"has_memory": False, "memory": {"working_set": 0}}
+        ],
+    }
+    local = (await add_machine(hass, server, "NAS"))["result"]
+    remote = (await add_machine(hass, server, "Remote", "remote"))["result"]
+    prefix = "photos:container:photos-web-1"
+    assert state(hass, "sensor", local, f"{prefix}:cpu") is None
+
+    result = await hass.config_entries.options.async_init(local.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"poll_interval": 60, "cadvisor_url": "not-a-url"}
+    )
+    assert result["errors"] == {"cadvisor_url": "invalid_stats_url"}
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"poll_interval": 60, "cadvisor_url": server.stats_url}
+    )
+    assert result["type"] == "create_entry"
+    await hass.async_block_till_done()
+    readings = {
+        "cpu": 125,
+        "memory": 2,
+        "network_received": 3,
+        "network_sent": 1,
+        "disk_read": 4,
+        "disk_written": 0,
+    }
+    for key, expected in readings.items():
+        sensor_state = state(hass, "sensor", local, f"{prefix}:{key}")
+        assert float(sensor_state.state) == expected
+        assert sensor_state.attributes["unit_of_measurement"] == (
+            "%" if key == "cpu" else "MiB"
+        )
+    assert state(hass, "sensor", remote, f"{prefix}:cpu") is None
+
+    server.stats_down = True
+    await local.runtime_data.async_refresh()
+    assert state(hass, "sensor", local, f"{prefix}:cpu").state == "unavailable"
+    assert state(hass, "sensor", local, prefix).state == "healthy"
+    assert state(hass, "binary_sensor", local, "connection").state == "on"
+
+    server.stats_down = False
+    await local.runtime_data.async_refresh()
+    cpu = state(hass, "sensor", local, f"{prefix}:cpu")
+    assert float(cpu.state) == 125
+    local_container["ID"] = replacement_id
+    await local.runtime_data.async_refresh()
+    cpu_after_recreate = state(hass, "sensor", local, f"{prefix}:cpu")
+    assert cpu_after_recreate.entity_id == cpu.entity_id
+    assert cpu_after_recreate.state == "unavailable"
+    assert state(hass, "sensor", local, f"{prefix}:memory").state == "unavailable"
+
+    local_container.update(ID=container_id, State="exited")
+    await local.runtime_data.async_refresh()
+    assert state(hass, "sensor", local, f"{prefix}:cpu").state == "unavailable"
+    assert state(hass, "sensor", local, prefix).state == "exited"
+
+    result = await hass.config_entries.options.async_init(local.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"poll_interval": 60, "cadvisor_url": ""}
+    )
+    assert result["type"] == "create_entry"
+    await hass.async_block_till_done()
+    assert "cadvisor_url" not in local.options
+    assert local.runtime_data.stats_client is None
+    assert state(hass, "sensor", local, prefix).state == "exited"
 
 
 async def test_rejected_key_triggers_reauth(hass, server):

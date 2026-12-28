@@ -1,7 +1,7 @@
 """Read-only client for the Doco-CD REST API."""
 
 import asyncio
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from http import HTTPStatus
 from typing import Any
 from urllib.parse import quote
@@ -9,6 +9,7 @@ from urllib.parse import quote
 from aiohttp import ClientError, ClientSession, ClientTimeout, ContentTypeError
 from yarl import URL
 
+from .cadvisor import ContainerMetrics
 from .const import CONTAINER_STATES, DEFAULT_CONTEXT, HEALTH_STATES, RUN_STATES
 
 
@@ -40,6 +41,7 @@ class Container:
     service: str | None
     image: str | None
     revision: str | None
+    container_id: str | None
 
 
 @dataclass(frozen=True)
@@ -62,6 +64,7 @@ class Snapshot:
     project_runs: dict[str, Run]
     latest_run: Run | None
     runs_available: bool
+    container_metrics: dict[str, ContainerMetrics] = field(default_factory=dict)
 
     @property
     def unhealthy(self) -> list[str]:
@@ -295,6 +298,7 @@ def _parse_containers(records: list[dict[str, Any]]) -> dict[str, Container]:
             service=_optional_text(item, "Service"),
             image=_optional_text(item, "Image"),
             revision=_optional_text(labels, "cd.doco.deployment.target.sha"),
+            container_id=_optional_text(item, "ID"),
         )
     return containers
 
