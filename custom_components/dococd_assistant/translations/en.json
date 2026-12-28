@@ -148,12 +148,6 @@
       },
       "container_network_sent": {
         "name": "{container} network sent"
-      },
-      "container_disk_read": {
-        "name": "{container} disk read"
-      },
-      "container_disk_written": {
-        "name": "{container} disk written"
       }
     }
   }

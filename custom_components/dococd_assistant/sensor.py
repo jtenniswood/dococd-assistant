@@ -11,10 +11,11 @@ from homeassistant.components.sensor import (
 )
 from homeassistant.const import PERCENTAGE, UnitOfInformation
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .api import Container, Run
-from .const import CONTAINER_STATES, HEALTH_STATES, RUN_STATES
+from .const import CONTAINER_STATES, DOMAIN, HEALTH_STATES, RUN_STATES
 from .coordinator import DocoEntry
 from .entity import DocoEntity
 
@@ -43,7 +44,7 @@ _RESOURCE_SENSORS = (
             state_class=SensorStateClass.TOTAL_INCREASING,
             suggested_unit_of_measurement=UnitOfInformation.MEBIBYTES,
         )
-        for key in ("network_received", "network_sent", "disk_read", "disk_written")
+        for key in ("network_received", "network_sent")
     ),
 )
 
@@ -54,6 +55,20 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Discover existing and new Compose containers without restarting."""
+    # Remove disk sensors registered by versions that exposed cAdvisor disk I/O.
+    registry = entity_registry.async_get(hass)
+    for registered in entity_registry.async_entries_for_config_entry(
+        registry, entry.entry_id
+    ):
+        if (
+            registered.platform == DOMAIN
+            and registered.domain == "sensor"
+            and registered.unique_id.rpartition(":container:")[2].endswith(
+                (":disk_read", ":disk_written")
+            )
+        ):
+            registry.async_remove(registered.entity_id)
+
     coordinator = entry.runtime_data
     seen_projects: set[str] = set()
     seen_containers: set[tuple[str, str]] = set()
