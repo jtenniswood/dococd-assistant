@@ -2,14 +2,49 @@
 
 from typing import Any
 
-from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorEntityDescription,
+    SensorStateClass,
+)
+from homeassistant.const import PERCENTAGE, UnitOfInformation
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .api import Container, Run
-from .const import CONTAINER_STATES, RUN_STATES
+from .const import CONTAINER_STATES, HEALTH_STATES, RUN_STATES
 from .coordinator import DocoEntry
 from .entity import DocoEntity
+
+_RESOURCE_SENSORS = (
+    SensorEntityDescription(
+        key="cpu",
+        translation_key="container_cpu",
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:cpu-64-bit",
+    ),
+    SensorEntityDescription(
+        key="memory",
+        translation_key="container_memory",
+        native_unit_of_measurement=UnitOfInformation.BYTES,
+        device_class=SensorDeviceClass.DATA_SIZE,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_unit_of_measurement=UnitOfInformation.MEBIBYTES,
+    ),
+    *(
+        SensorEntityDescription(
+            key=key,
+            translation_key=f"container_{key}",
+            native_unit_of_measurement=UnitOfInformation.BYTES,
+            device_class=SensorDeviceClass.DATA_SIZE,
+            state_class=SensorStateClass.TOTAL_INCREASING,
+            suggested_unit_of_measurement=UnitOfInformation.MEBIBYTES,
+        )
+        for key in ("network_received", "network_sent", "disk_read", "disk_written")
+    ),
+)
 
 
 async def async_setup_entry(
@@ -36,6 +71,11 @@ async def async_setup_entry(
                 pair = (project, name)
                 if pair not in seen_containers:
                     entities.append(DocoContainerSensor(entry, project, name))
+                    if coordinator.stats_client is not None:
+                        entities.extend(
+                            DocoResourceSensor(entry, project, name, description)
+                            for description in _RESOURCE_SENSORS
+                        )
                     seen_containers.add(pair)
         if entities:
             async_add_entities(entities)
@@ -159,3 +199,40 @@ class DocoContainerSensor(DocoEntity, SensorEntity):
             }.items()
             if value is not None
         }
+
+
+class DocoResourceSensor(DocoEntity, SensorEntity):
+    """Expose one cAdvisor measurement for a Compose container."""
+
+    def __init__(
+        self,
+        entry: DocoEntry,
+        project: str,
+        name: str,
+        description: SensorEntityDescription,
+    ) -> None:
+        super().__init__(entry, f"container:{name}:{description.key}", project=project)
+        self.entity_description = description
+        self._project = project
+        self._container = name
+        self._attr_translation_placeholders = {"container": name}
+
+    @property
+    def available(self) -> bool:
+        """Require a current resource reading for this sensor."""
+        return super().available and self.native_value is not None
+
+    @property
+    def native_value(self) -> int | float | None:
+        """Use Docker's ID to avoid mixing readings from recreated containers."""
+        data = self.coordinator.data
+        container = data.projects.get(self._project, {}).get(self._container)
+        if (
+            container is None
+            or container.container_id is None
+            or container.state not in ("running", "paused", *HEALTH_STATES)
+        ):
+            return None
+        return data.container_metrics.get(container.container_id, {}).get(
+            self.entity_description.key
+        )

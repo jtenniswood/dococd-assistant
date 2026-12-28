@@ -32,7 +32,9 @@ from .api import (
     Snapshot,
     normalize_url,
 )
+from .cadvisor import CAdvisorClient, CAdvisorError
 from .const import (
+    CONF_CADVISOR_URL,
     CONF_CONTEXT,
     CONF_POLL_INTERVAL,
     DEFAULT_CONTEXT,
@@ -345,20 +347,42 @@ class DocoOptionsFlow(OptionsFlowWithReload):
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Save the check interval and reload the connection."""
+        """Save the check interval and optional cAdvisor address."""
+        errors = {}
         if user_input is not None:
-            return self.async_create_entry(data=user_input)
+            options = {**user_input}
+            address = options.pop(CONF_CADVISOR_URL, "").strip()
+            if address:
+                try:
+                    url = normalize_url(address)
+                except ValueError:
+                    errors[CONF_CADVISOR_URL] = "invalid_stats_url"
+                else:
+                    client = CAdvisorClient(async_get_clientsession(self.hass), url)
+                    try:
+                        await client.async_fetch()
+                    except CAdvisorError:
+                        errors[CONF_CADVISOR_URL] = "stats_unreachable"
+                    else:
+                        options[CONF_CADVISOR_URL] = str(url)
+            if not errors:
+                return self.async_create_entry(data=options)
 
         return self.async_show_form(
             step_id="init",
-            data_schema=vol.Schema(
-                {
-                    vol.Required(
-                        CONF_POLL_INTERVAL,
-                        default=self.config_entry.options.get(
-                            CONF_POLL_INTERVAL, DEFAULT_POLL_INTERVAL
-                        ),
-                    ): vol.All(int, vol.Range(min=1))
-                }
+            data_schema=self.add_suggested_values_to_schema(
+                vol.Schema(
+                    {
+                        vol.Required(
+                            CONF_POLL_INTERVAL,
+                            default=self.config_entry.options.get(
+                                CONF_POLL_INTERVAL, DEFAULT_POLL_INTERVAL
+                            ),
+                        ): vol.All(int, vol.Range(min=1)),
+                        vol.Optional(CONF_CADVISOR_URL): TextSelector(),
+                    }
+                ),
+                user_input if user_input is not None else self.config_entry.options,
             ),
+            errors=errors,
         )

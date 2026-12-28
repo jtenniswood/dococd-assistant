@@ -1,6 +1,7 @@
 """Constants for Doco-CD monitoring."""
 
 DOMAIN = "dococd_assistant"
+CONF_CADVISOR_URL = "cadvisor_url"
 CONF_CONTEXT = "context"
 CONF_POLL_INTERVAL = "poll_interval"
 DEFAULT_CONTEXT = "default"
