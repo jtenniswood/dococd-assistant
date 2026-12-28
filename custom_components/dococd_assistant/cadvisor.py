@@ -75,12 +75,6 @@ def _parse_sample(sample: dict[str, Any]) -> ContainerMetrics:
     # The v2.0 response includes zero-filled structs for unsupported resources.
     memory = _object(sample.get("memory")) if sample.get("has_memory") else {}
     interfaces = _object(sample.get("network")).get("interfaces")
-    disks = _object(sample.get("diskio")).get("io_service_bytes")
-    devices = (
-        [_object(entry).get("stats") for entry in disks]
-        if isinstance(disks, list)
-        else []
-    )
     return {
         key: value
         for key, value in {
@@ -90,8 +84,6 @@ def _parse_sample(sample: dict[str, Any]) -> ContainerMetrics:
             "memory": _uint(memory.get("working_set")),
             "network_received": _sum_counters(interfaces, "rx_bytes"),
             "network_sent": _sum_counters(interfaces, "tx_bytes"),
-            "disk_read": _sum_counters(devices, "Read"),
-            "disk_written": _sum_counters(devices, "Write"),
         }.items()
         if value is not None
     }

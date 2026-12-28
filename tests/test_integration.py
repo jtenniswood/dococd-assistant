@@ -355,6 +355,18 @@ async def test_optional_container_resource_sensors(hass, server):
     prefix = "photos:container:photos-web-1"
     assert state(hass, "sensor", local, f"{prefix}:cpu") is None
 
+    registry = entity_registry.async_get(hass)
+    disk_ids = [
+        registry.async_get_or_create(
+            "sensor",
+            local.domain,
+            f"{local.entry_id}:{prefix}:{key}",
+            config_entry=local,
+            suggested_object_id=f"photos_web_1_{key}",
+        )
+        for key in ("disk_read", "disk_written")
+    ]
+
     result = await hass.config_entries.options.async_init(local.entry_id)
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {"poll_interval": 60, "cadvisor_url": "not-a-url"}
@@ -370,8 +382,6 @@ async def test_optional_container_resource_sensors(hass, server):
         "memory": 2,
         "network_received": 3,
         "network_sent": 1,
-        "disk_read": 4,
-        "disk_written": 0,
     }
     for key, expected in readings.items():
         sensor_state = state(hass, "sensor", local, f"{prefix}:{key}")
@@ -380,6 +390,11 @@ async def test_optional_container_resource_sensors(hass, server):
             "%" if key == "cpu" else "MiB"
         )
     assert state(hass, "sensor", remote, f"{prefix}:cpu") is None
+    for disk in disk_ids:
+        assert registry.async_get(disk.entity_id) is None
+        assert (
+            registry.async_get_entity_id("sensor", local.domain, disk.unique_id) is None
+        )
 
     server.stats_down = True
     await local.runtime_data.async_refresh()
