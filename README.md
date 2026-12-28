@@ -100,4 +100,4 @@ to **Unhealthy** or **Exited**, or **Latest Doco-CD run** changing to **Failed**
 The [Doco-CD icon](https://doco.cd/latest/images/doco-cd_containers.svg) comes from
 [Kim Oliver Drechsel’s Doco-CD project](https://github.com/kimdre/doco-cd).
 It was rendered as square PNGs for Home Assistant under the
-[Apache License 2.0](custom_components/dococd_assistant/brand/LICENSE.txt).
+[Apache License 2.0](custom_components/dococd_assistant/ARTWORK-LICENSE.txt).
