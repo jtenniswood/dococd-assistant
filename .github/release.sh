@@ -5,6 +5,7 @@ set -euo pipefail
 manifest=custom_components/dococd_assistant/manifest.json
 source_commit=$(git rev-parse HEAD)
 tags=$(git tag --list 'v1.*' --sort=-version:refname)
+latest_source=""
 next_minor=0
 tag=""
 
@@ -16,11 +17,21 @@ while read -r candidate; do
   if (( minor >= next_minor )); then
     next_minor=$((minor + 1))
   fi
-  if [[ $(git show -s --format=%P "$candidate^{commit}") == "$source_commit" ]]; then
+  parent=$(git show -s --format=%P "$candidate^{commit}")
+  if [[ -z $latest_source ]]; then
+    latest_source=$parent
+  fi
+  if [[ $parent == "$source_commit" ]]; then
     tag=$candidate
     break
   fi
 done <<< "$tags"
+
+# A previously failed run can be retried after a newer merge has shipped.
+if [[ -n $latest_source ]] && ! git merge-base --is-ancestor "$latest_source" "$source_commit"; then
+  echo "Skipping a superseded release."
+  exit 0
+fi
 
 if [[ -z $tag ]]; then
   tag="v1.$next_minor"
