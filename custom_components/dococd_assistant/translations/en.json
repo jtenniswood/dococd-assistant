@@ -6,13 +6,11 @@
         "description": "Enter your server address and API key. [Need a key or help finding the address?]({setup_url})",
         "data": {
           "url": "Server address",
-          "api_key": "API key",
-          "context": "Docker context"
+          "api_key": "API key"
         },
         "data_description": {
           "url": "Enter an IP address such as 192.168.1.50 (uses HTTP port 8080), a host with a port, or a full URL including HTTPS. You can also paste a Doco-CD webhook URL.",
-          "api_key": "Required for a new server. Choose a saved address and leave this blank to reuse its key.",
-          "context": "Leave blank for the main machine. For another machine managed by this server, enter its Docker context name."
+          "api_key": "Required for a new server. Choose a saved address and leave this blank to reuse its key."
         }
       },
       "reconfigure": {
@@ -23,7 +21,7 @@
           "api_key": "New API key"
         },
         "data_description": {
-          "api_key": "Leave blank to keep the current API key."
+          "api_key": "Leave blank to keep the current key at the same server address."
         }
       },
       "reauth_confirm": {
@@ -38,6 +36,20 @@
         "data": {
           "name": "Machine name"
         }
+      },
+      "machine": {
+        "title": "Choose a machine",
+        "description": "Choose a machine to preview its containers. This list includes the main machine and recent deployment targets. Machines you already monitor are hidden.",
+        "data": {
+          "machine": "Available machines"
+        }
+      },
+      "other_machine": {
+        "title": "Find a missing machine",
+        "description": "Doco-CD clears recent deployment history when it restarts. Try setup again after the next deployment, or enter the name Doco-CD uses for this machine (its Docker context).",
+        "data": {
+          "machine": "Machine name in Doco-CD"
+        }
       }
     },
     "error": {
@@ -47,8 +59,9 @@
       "invalid_url": "Enter an IP address, host and port, or a full HTTP or HTTPS URL without credentials or query parameters.",
       "missing_permissions": "The API key needs projects:inspect and runs:read permissions.",
       "name_required": "Enter a name for this machine.",
-      "unknown_context": "Doco-CD did not select the requested Docker context. Check the context name on that Doco-CD server.",
-      "key_required": "Enter a Doco-CD API key. Follow the setup link above to create one."
+      "unknown_context": "Doco-CD could not find this machine. Choose another machine or check its name in Doco-CD.",
+      "key_required": "Enter a Doco-CD API key. Follow the setup link above to create one.",
+      "new_address_key": "Enter the API key for the new server address."
     },
     "abort": {
       "already_configured": "This Doco-CD address and Docker context are already configured."

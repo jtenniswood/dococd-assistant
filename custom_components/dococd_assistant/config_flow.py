@@ -53,6 +53,7 @@ class DocoConfigFlow(ConfigFlow, domain=DOMAIN):
 
     _pending: dict[str, str]
     _snapshot: Snapshot
+    _machines: list[str]
 
     async def async_step_confirm(self, user_input=None) -> ConfigFlowResult:
         """Preview the inventory before enabling automatic discovery."""
@@ -97,26 +98,18 @@ class DocoConfigFlow(ConfigFlow, domain=DOMAIN):
             except ValueError:
                 errors[CONF_URL] = "invalid_url"
             else:
-                context = user_input.get(CONF_CONTEXT, "").strip() or DEFAULT_CONTEXT
                 key = user_input.get(CONF_API_KEY, "").strip()
                 previous = saved.get(str(url))
                 if previous and not key:
                     key = previous.data[CONF_API_KEY]
-                data = {
-                    CONF_NAME: url.host if context == DEFAULT_CONTEXT else context,
-                    CONF_URL: str(url),
-                    CONF_CONTEXT: context,
-                    CONF_API_KEY: key,
-                }
-                if key:
-                    errors = await self._async_validate(data)
-                else:
+                data = {CONF_URL: str(url), CONF_API_KEY: key}
+                if not key:
                     errors[CONF_API_KEY] = "key_required"
+                else:
+                    errors = await self._async_validate(data)
                 if not errors:
-                    await self.async_set_unique_id(f"{url} {context}")
-                    self._abort_if_unique_id_configured()
                     self._pending = data
-                    return await self.async_step_confirm()
+                    return await self.async_step_machine()
 
         address = TextSelector()
         if saved:
@@ -131,24 +124,92 @@ class DocoConfigFlow(ConfigFlow, domain=DOMAIN):
             {
                 vol.Required(CONF_URL): address,
                 vol.Optional(CONF_API_KEY): _PASSWORD,
-                vol.Optional(CONF_CONTEXT): TextSelector(),
             }
         )
         return self.async_show_form(
             step_id="user",
             data_schema=self.add_suggested_values_to_schema(
                 schema,
-                {
-                    field: suggested[field]
-                    for field in (CONF_URL, CONF_CONTEXT)
-                    if field in suggested
-                },
+                {CONF_URL: suggested[CONF_URL]} if CONF_URL in suggested else {},
             ),
             errors=errors,
             description_placeholders={
                 "setup_url": "https://github.com/jtenniswood/dococd-assistant#prepare-doco-cd"
             },
         )
+
+    async def async_step_machine(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """List the main host and recent deployment targets for this server."""
+        if user_input is not None:
+            if user_input["machine"] == "/manual":
+                return await self.async_step_other_machine()
+            return await self._async_preview_machine(user_input["machine"])
+
+        host = URL(self._pending[CONF_URL]).host
+        configured = {
+            entry.data[CONF_CONTEXT]
+            for entry in self._async_current_entries()
+            if entry.data[CONF_URL] == self._pending[CONF_URL]
+        }
+        options = [
+            {
+                "value": name,
+                "label": f"Main machine ({host})" if name == DEFAULT_CONTEXT else name,
+            }
+            for name in self._machines
+            if name not in configured
+        ]
+        options.append({"value": "/manual", "label": "My machine is missing"})
+        return self.async_show_form(
+            step_id="machine",
+            data_schema=vol.Schema(
+                {
+                    vol.Required("machine"): SelectSelector(
+                        SelectSelectorConfig(
+                            options=options,
+                            mode=SelectSelectorMode.LIST,
+                        )
+                    )
+                }
+            ),
+        )
+
+    async def async_step_other_machine(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Allow a named machine that is absent from the server's retained history."""
+        if user_input is not None:
+            name = user_input["machine"].strip()
+            if name:
+                return await self._async_preview_machine(name)
+        return self.async_show_form(
+            step_id="other_machine",
+            data_schema=vol.Schema({vol.Required("machine"): TextSelector()}),
+            errors={"machine": "name_required"} if user_input is not None else {},
+        )
+
+    async def _async_preview_machine(self, context: str) -> ConfigFlowResult:
+        url = self._pending[CONF_URL]
+        await self.async_set_unique_id(f"{url} {context}")
+        self._abort_if_unique_id_configured()
+        data = {
+            **self._pending,
+            CONF_CONTEXT: context,
+            CONF_NAME: URL(url).host if context == DEFAULT_CONTEXT else context,
+        }
+        errors = await self._async_validate(data)
+        if errors:
+            if CONF_API_KEY in errors:
+                form = await self.async_step_user()
+                form["errors"] = errors
+                return form
+            form = await self.async_step_machine()
+            form["errors"] = errors
+            return form
+        self._pending = data
+        return await self.async_step_confirm()
 
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
@@ -164,9 +225,19 @@ class DocoConfigFlow(ConfigFlow, domain=DOMAIN):
                 CONF_API_KEY: user_input.get(CONF_API_KEY, "").strip()
                 or entry.data[CONF_API_KEY],
             }
+            try:
+                data[CONF_URL] = str(setup_address(data[CONF_URL]))
+            except ValueError:
+                errors[CONF_URL] = "invalid_url"
             if not data[CONF_NAME]:
                 errors[CONF_NAME] = "name_required"
-            else:
+            if (
+                not errors
+                and data[CONF_URL] != entry.data[CONF_URL]
+                and not user_input.get(CONF_API_KEY, "").strip()
+            ):
+                errors[CONF_API_KEY] = "new_address_key"
+            if not errors:
                 errors = await self._async_validate(data)
             if not errors:
                 unique_id = f"{data[CONF_URL]} {data[CONF_CONTEXT]}"
@@ -225,10 +296,16 @@ class DocoConfigFlow(ConfigFlow, domain=DOMAIN):
             return {CONF_API_KEY: "invalid_auth"}
 
         client = DocoClient(
-            async_get_clientsession(self.hass), url, key, data[CONF_CONTEXT]
+            async_get_clientsession(self.hass),
+            url,
+            key,
+            data.get(CONF_CONTEXT, DEFAULT_CONTEXT),
         )
         try:
-            self._snapshot = await client.async_fetch()
+            if CONF_CONTEXT in data:
+                self._snapshot = await client.async_fetch()
+            else:
+                self._machines = await client.async_discover_machines()
         except DocoAuthError:
             return {CONF_API_KEY: "invalid_auth"}
         except DocoPermissionError:
