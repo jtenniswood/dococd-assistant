@@ -119,7 +119,7 @@ async def add_machine(hass, server, name, context="", key="secret"):
     )
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
-        {"name": name, "url": server.url, "context": context, "api_key": key},
+        {"url": server.url, "context": context, "api_key": key},
     )
 
     if result.get("step_id") == "confirm":
@@ -130,7 +130,9 @@ async def add_machine(hass, server, name, context="", key="secret"):
         assert preview["summary"] == str(expected)
         if expected:
             assert "photos-web-1" in preview["preview"]
-        return await hass.config_entries.flow.async_configure(result["flow_id"], {})
+        return await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"name": name}
+        )
     return result
 
 
@@ -313,3 +315,33 @@ async def test_health_during_history_outage(hass, server):
         state(hass, "sensor", entry, "photos:container:photos-web-1").state == "running"
     )
     assert state(hass, "sensor", entry, "deployment").state == "no_runs"
+
+
+async def test_saved_address_and_webhook(hass, server):
+    """A saved server can connect another context without exposing its key."""
+    server.projects = {"default": {}, "nas": {}}
+    server.url += "v1/webhook"
+    first = (await add_machine(hass, server, "Fleet"))["result"]
+    assert first.data["url"].endswith("/proxy")
+    flow = hass.config_entries.flow
+    form = await flow.async_init("dococd_assistant", context={"source": "user"})
+    preview = await flow.async_configure(
+        form["flow_id"], {"url": first.data["url"], "context": "nas"}
+    )
+    assert preview["step_id"] == "confirm"
+    entry = (await flow.async_configure(form["flow_id"], {}))["result"]
+    assert entry.title == "nas"
+    assert entry.state is ConfigEntryState.LOADED
+
+
+def test_setup_address():
+    from custom_components.dococd_assistant.config_flow import setup_address
+
+    assert str(setup_address("192.168.1.50")) == "http://192.168.1.50:8080"
+    assert str(setup_address("nas.local:8090")) == "http://nas.local:8090"
+    assert (
+        str(setup_address("https://cd.example.com/v1/health"))
+        == "https://cd.example.com"
+    )
+    with pytest.raises(ValueError):
+        setup_address("https://user:secret@host")

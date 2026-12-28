@@ -2,18 +2,17 @@
   "config": {
     "step": {
       "user": {
-        "title": "Add a Doco-CD machine",
-        "description": "Add one machine at a time. Use the Doco-CD server address without /v1/api or /v1/webhook. Create an API key with `projects:inspect` and `runs:read`. [View the setup example]({setup_url}).",
+        "title": "Connect to Doco-CD",
+        "description": "Enter your server address and API key. [Need a key or help finding the address?]({setup_url})",
         "data": {
-          "name": "Machine name",
-          "url": "Doco-CD base URL",
-          "context": "Docker context (optional)",
-          "api_key": "API key"
+          "url": "Server address",
+          "api_key": "API key",
+          "context": "Docker context"
         },
         "data_description": {
-          "name": "A name you will recognize, such as NAS or Home Server.",
-          "url": "For example, {https_example} or {http_example}.",
-          "context": "Leave blank for the default Docker host. For a remote Docker host, enter the context name configured in Doco-CD."
+          "url": "Enter an IP address such as 192.168.1.50 (uses HTTP port 8080), a host with a port, or a full URL including HTTPS. You can also paste a Doco-CD webhook URL.",
+          "api_key": "Required for a new server. Choose a saved address and leave this blank to reuse its key.",
+          "context": "Leave blank for the main machine. For another machine managed by this server, enter its Docker context name."
         }
       },
       "reconfigure": {
@@ -35,17 +34,21 @@
       },
       "confirm": {
         "title": "Review container monitoring",
-        "description": "**Compose containers found — {summary}**\n\n{preview}\n\nThis preview shows up to 20 containers. Home Assistant will track all containers listed by Compose, including new ones, every 30 seconds. If the list is empty, check the Docker context or continue to monitor future deployments.\n\n**Running** means Docker reports the container is running without a health result. **Unhealthy** means its Docker health check failed. After setup, add dococd-assistant again for another machine."
+        "description": "**Connected · {summary} Compose containers**\n\n{preview}\n\nShowing up to 20. All containers refresh every 30 seconds. New containers appear automatically. If you expected more, check the Docker context.\n\n**Running** means Docker has no health result. **Unhealthy** means a health check failed.",
+        "data": {
+          "name": "Machine name"
+        }
       }
     },
     "error": {
-      "cannot_connect": "Could not reach the Doco-CD API. Check the address, port and network connection.",
+      "cannot_connect": "Check the server address and published port. If Docker only shows 80/tcp, follow the setup link above to publish the port.",
       "invalid_auth": "Enter a valid Doco-CD API key.",
       "invalid_response": "This server did not return the expected Doco-CD API response. Check the base URL and Doco-CD version.",
-      "invalid_url": "Enter a full HTTP or HTTPS URL without credentials, a query or a fragment.",
+      "invalid_url": "Enter an IP address, host and port, or a full HTTP or HTTPS URL without credentials or query parameters.",
       "missing_permissions": "The API key needs projects:inspect and runs:read permissions.",
       "name_required": "Enter a name for this machine.",
-      "unknown_context": "Doco-CD did not select the requested Docker context. Check the context name on that Doco-CD server."
+      "unknown_context": "Doco-CD did not select the requested Docker context. Check the context name on that Doco-CD server.",
+      "key_required": "Enter a Doco-CD API key. Follow the setup link above to create one."
     },
     "abort": {
       "already_configured": "This Doco-CD address and Docker context are already configured."

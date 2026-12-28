@@ -6,6 +6,17 @@ Monitor Docker Compose containers and Doco-CD deployments from Home Assistant.
 Add a connection for every machine or Docker context you want to monitor.
 The integration uses the Doco-CD REST API and refreshes every 30 seconds.
 
+## What you need
+
+- **Home Assistant 2026.11 or later** for installation through Marketplace.
+- **Doco-CD managing Docker Compose containers.** The setup below uses the API available in Doco-CD 0.143.0 and later.
+- **A server address** that Home Assistant can reach. For example, a local IP address like `192.168.1.50` with port `8080` published, or an existing HTTPS address.
+- **A Doco-CD API key** with permission to inspect projects and read deployment history. One key can cover several machines managed by the same Doco-CD server.
+
+You can skip straight to [connecting a machine](#connect-a-machine) after installation if you already have the address and key. You only need the Doco-CD HTTP API. Port 9120 is for metrics and can stay closed.
+
+For **Healthy** or **Unhealthy** readings, each container needs a Docker health check. Without one, you still get its status, such as **Running** or **Exited**.
+
 <!-- ha-marketplace:exclude-start -->
 ## Install dococd-assistant
 
@@ -20,27 +31,60 @@ You can also go to **Settings → Marketplace → Add from link** and paste
 
 ## Prepare Doco-CD
 
-Use Doco-CD v0.145.1 or newer. Make its HTTP API reachable from Home Assistant.
-For example, use the same private HTTPS address as your Doco-CD webhook, or
-publish the Doco-CD HTTP port on your private network. Use HTTPS when sending
-the key over an untrusted network.
+### 1. Find your server address
 
-Create an API key dedicated to Home Assistant using these permissions. Add the
-entry to your existing `API_KEYS` list, or use a mounted `API_KEYS_FILE`.
+If you already use a Doco-CD webhook, try its address without the ending
+`/v1/webhook`. For example, `https://cd.example.com/v1/webhook` becomes
+`https://cd.example.com`. Your reverse proxy must also allow the API paths.
+
+Otherwise, run this on the Docker machine hosting Doco-CD.
+
+```sh
+docker ps --filter name=doco
+```
+
+Look under **PORTS**. These examples assume the machine's local IP is `192.168.1.50`.
+
+| What Docker shows | What to do |
+| --- | --- |
+| `80/tcp, 9120/tcp` | Docker has no published port. If you have no reverse proxy or shared Docker network, add the port mapping below. |
+| `0.0.0.0:8080->80/tcp` | Enter `192.168.1.50:8080`. |
+| `0.0.0.0:8090->80/tcp` | Enter `192.168.1.50:8090`. The number before the arrow is the one to use. |
+
+### 2. Enable access once per Doco-CD server
+
+If you need a port or key, edit the **existing Doco-CD service** in your Docker
+Compose file. Add only the settings you need. Keep any existing ports, environment
+variables and keys. If you use `API_KEYS_FILE`, add the key to that file instead of
+setting `API_KEYS`.
+
+This example binds port 8080 to the Docker machine's local address. Replace
+`192.168.1.50` with **your Docker machine's LAN IP**. Use a trusted private
+network or HTTPS and keep the API off the public internet.
 
 ```yaml
+ports:
+  - "192.168.1.50:8080:80"
 environment:
   API_KEYS: |
-    - key: replace-with-your-own-secret
+    - key: "${DOCO_HA_KEY:?Set DOCO_HA_KEY in .env}"
       permissions:
         - projects:inspect
         - runs:read
 ```
 
-Keep the real key out of Git. If you change the container's environment, recreate
-the Doco-CD container to apply the change. Repeat on each Doco-CD instance you
-plan to connect. A single Doco-CD instance with several Docker contexts can use
-one key for all of them.
+Generate a long random key with a password manager or run `openssl rand -hex 32`.
+Save it in the `.env` file beside your Compose file as `DOCO_HA_KEY=your-generated-key`.
+Keep that file out of Git. You will paste the same key into Home Assistant.
+
+Apply the change by recreating the Doco-CD container. For a local Compose
+installation, run `docker compose up -d` in the directory containing the Compose file.
+
+### 3. Check the connection
+
+Open `http://192.168.1.50:8080/v1/health` using your own address. A response
+containing `"details": "healthy"` means the server is responding. Home Assistant
+will check the key and permissions during setup.
 
 [Doco-CD API setup and permissions](https://doco.cd/latest/Endpoints/REST-API/)
 
@@ -49,13 +93,14 @@ one key for all of them.
 [![Set up dococd-assistant in Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=dococd_assistant)
 
 1. Use the setup button after restarting, or open **Settings → Devices & services → Add integration → dococd-assistant**.
-2. Give the machine a name, such as **NAS**. Enter the base URL, such as
-   `https://doco.example.com`, and your API key.
-3. Leave **Docker context** blank for the default machine. If one server manages
-   multiple machines, enter the context name for the machine you want to add.
-4. Review the container count and status preview, then submit. An empty list
-   is fine for a new host. New Compose containers appear automatically.
-5. Repeat for each additional machine.
+2. Enter your server address and API key. A plain IP address uses HTTP on port 8080.
+   You can also paste a full HTTPS address or a webhook URL ending in `/v1/webhook`.
+3. Leave **Docker context** blank for the main machine. Submit to test the connection.
+4. Check the container preview, edit the suggested machine name if you like, then submit.
+
+**Adding another machine?** Start setup again. For a separate Doco-CD server,
+enter its own address and key. For a machine managed by the same server, select
+the saved address, leave the API key blank and enter the Docker context name.
 
 ## What you can monitor
 
@@ -88,7 +133,7 @@ to **Unhealthy** or **Exited**, or **Latest Doco-CD run** changing to **Failed**
 ## Troubleshooting
 
 - If the connection fails, check that Home Assistant can reach the Doco-CD
-  address and HTTP port. Use the base address without `/v1/api` appended.
+  address and HTTP port. Use the address from step 1 above.
 - If the key is rejected, check that Doco-CD has loaded it and that it has both
   permissions listed above. Use **Reconfigure** on the integration entry to
   change its address or replace the key.
