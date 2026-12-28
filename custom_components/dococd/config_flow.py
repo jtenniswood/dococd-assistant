@@ -19,6 +19,7 @@ from .api import (
     DocoError,
     DocoPermissionError,
     DocoResponseError,
+    Snapshot,
     normalize_url,
 )
 from .const import CONF_CONTEXT, DEFAULT_CONTEXT, DOMAIN
@@ -28,6 +29,32 @@ _PASSWORD = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
 
 class DocoConfigFlow(ConfigFlow, domain=DOMAIN):
     """Configure one connection per Doco-CD URL and Docker context."""
+
+    _pending: dict[str, str]
+    _snapshot: Snapshot
+
+    async def async_step_confirm(self, user_input=None) -> ConfigFlowResult:
+        """Preview the inventory before enabling automatic discovery."""
+        if user_input is not None:
+            self._abort_if_unique_id_configured()
+            return self.async_create_entry(
+                title=self._pending[CONF_NAME], data=self._pending
+            )
+
+        projects = self._snapshot.projects
+        rows = [
+            f"- `{project}` / `{name}` — {container.state}"
+            for project, containers in projects.items()
+            for name, container in sorted(containers.items())
+        ]
+        return self.async_show_form(
+            step_id="confirm",
+            data_schema=vol.Schema({}),
+            description_placeholders={
+                "summary": str(len(rows)),
+                "preview": "\n".join(rows[:20]),
+            },
+        )
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -95,7 +122,8 @@ class DocoConfigFlow(ConfigFlow, domain=DOMAIN):
                 await self.async_set_unique_id(unique_id)
                 if entry is None:
                     self._abort_if_unique_id_configured()
-                    return self.async_create_entry(title=data[CONF_NAME], data=data)
+                    self._pending = data
+                    return await self.async_step_confirm()
                 if any(
                     other.entry_id != entry.entry_id and other.unique_id == unique_id
                     for other in self._async_current_entries()
@@ -136,7 +164,7 @@ class DocoConfigFlow(ConfigFlow, domain=DOMAIN):
             async_get_clientsession(self.hass), url, key, data[CONF_CONTEXT]
         )
         try:
-            await client.async_fetch()
+            self._snapshot = await client.async_fetch()
         except DocoAuthError:
             return {CONF_API_KEY: "invalid_auth"}
         except DocoPermissionError:

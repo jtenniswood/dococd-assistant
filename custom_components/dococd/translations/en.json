@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Add a Doco-CD machine",
-        "description": "Enter the Doco-CD address Home Assistant can reach and a key with projects:inspect and runs:read permissions.",
+        "description": "Add one machine at a time. Use the Doco-CD server address without /v1/api or /v1/webhook. Create an API key with `projects:inspect` and `runs:read`. [View the setup example](https://github.com/jtenniswood/dococd-homeassistant#prepare-doco-cd).",
         "data": {
           "name": "Machine name",
           "url": "Doco-CD base URL",
@@ -32,6 +32,10 @@
         "data": {
           "api_key": "New API key"
         }
+      },
+      "confirm": {
+        "title": "Review container monitoring",
+        "description": "**Compose containers found — {summary}**\n\n{preview}\n\nThis preview shows up to 20 containers. Home Assistant will track all containers listed by Compose, including new ones, every 30 seconds. If the list is empty, check the Docker context or continue to monitor future deployments.\n\n**Running** means Docker reports the container is running without a health result. **Unhealthy** means its Docker health check failed. After setup, add Doco-CD again for another machine."
       }
     },
     "error": {
@@ -91,6 +95,9 @@
           "unhealthy": "Unhealthy",
           "unknown": "Unknown"
         }
+      },
+      "unhealthy_count": {
+        "name": "Unhealthy containers"
       }
     }
   }

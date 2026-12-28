@@ -61,6 +61,16 @@ class Snapshot:
     projects: dict[str, dict[str, Container]]
     project_runs: dict[str, Run]
     latest_run: Run | None
+    runs_available: bool
+
+    @property
+    def unhealthy(self) -> list[str]:
+        return sorted(
+            name
+            for project in self.projects.values()
+            for name, container in project.items()
+            if container.state == "unhealthy"
+        )
 
 
 def normalize_url(value: str) -> URL:
@@ -164,7 +174,44 @@ class DocoClient:
             f"Unexpected response from the Doco-CD API (HTTP {status})"
         )
 
-    async def async_fetch(self) -> Snapshot:
+    def _parse_history(
+        self, records: list[dict[str, Any]]
+    ) -> tuple[Run | None, dict[str, Run]]:
+        project_runs: dict[str, Run] = {}
+        latest_run = None
+        for record in records:  # Doco-CD returns the newest runs first.
+            run = _parse_run(record)
+            if run is None:
+                continue
+            if latest_run is None:
+                latest_run = run
+            targets = record.get("deployments")
+            if not isinstance(targets, list):
+                continue
+            for target in targets:
+                if (
+                    isinstance(target, dict)
+                    and target.get("context") == self._context
+                    and (name := _optional_text(target, "stack"))
+                ):
+                    project_runs.setdefault(name, run)
+
+        return latest_run, project_runs
+
+    async def _fetch_runs(
+        self, require_runs: bool
+    ) -> tuple[Run | None, dict[str, Run]] | None:
+        try:
+            records = await self._get_list("runs", {"limit": "200"})
+            return self._parse_history(records)
+        except DocoAuthError:
+            raise
+        except DocoError:
+            if require_runs:
+                raise
+            return None
+
+    async def async_fetch(self, *, require_runs: bool = True) -> Snapshot:
         """Fetch current data without retaining raw inspection payloads."""
         context = {"context": self._context}
         projects = await self._get_list(
@@ -190,32 +237,15 @@ class DocoClient:
 
         try:
             async with asyncio.TaskGroup() as tasks:
-                runs = tasks.create_task(self._get_list("runs", {"limit": "200"}))
+                runs = tasks.create_task(self._fetch_runs(require_runs))
                 containers = {
                     name: tasks.create_task(fetch_project(name)) for name in names
                 }
         except* DocoError as errors:
             raise errors.exceptions[0] from None
 
-        project_runs: dict[str, Run] = {}
-        latest_run = None
-        for record in runs.result():  # Doco-CD returns the newest runs first.
-            run = _parse_run(record)
-            if run is None:
-                continue
-            if latest_run is None:
-                latest_run = run
-            targets = record.get("deployments")
-            if not isinstance(targets, list):
-                continue
-            for target in targets:
-                if (
-                    isinstance(target, dict)
-                    and target.get("context") == self._context
-                    and (name := _optional_text(target, "stack"))
-                ):
-                    project_runs.setdefault(name, run)
-
+        history = runs.result()
+        latest_run, project_runs = history or (None, {})
         return Snapshot(
             projects={
                 name: project
@@ -224,6 +254,7 @@ class DocoClient:
             },
             project_runs=project_runs,
             latest_run=latest_run,
+            runs_available=history is not None,
         )
 
 

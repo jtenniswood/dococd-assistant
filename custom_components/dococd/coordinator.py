@@ -42,7 +42,7 @@ class DocoCoordinator(DataUpdateCoordinator[Snapshot]):
 
     async def _async_update_data(self) -> Snapshot:
         try:
-            return await self.client.async_fetch()
+            return await self.client.async_fetch(require_runs=False)
         except DocoAuthError as err:
             raise ConfigEntryAuthFailed(str(err)) from err
         except DocoError as err:
