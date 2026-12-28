@@ -58,23 +58,11 @@ def _uint(value: Any) -> int | None:
     return value if type(value) is int and 0 <= value < 2**64 else None
 
 
-def _sum_counters(records: Any, key: str) -> int | None:
-    if not isinstance(records, list):
-        return None
-    values = [
-        value
-        for record in records
-        if (value := _uint(_object(record).get(key))) is not None
-    ]
-    return sum(values) if values else None
-
-
 def _parse_sample(sample: dict[str, Any]) -> ContainerMetrics:
     cpu_usage = _object(_object(sample.get("cpu_inst")).get("usage"))
     cpu_nanocores = _uint(cpu_usage.get("total"))
     # The v2.0 response includes zero-filled structs for unsupported resources.
     memory = _object(sample.get("memory")) if sample.get("has_memory") else {}
-    interfaces = _object(sample.get("network")).get("interfaces")
     return {
         key: value
         for key, value in {
@@ -82,8 +70,6 @@ def _parse_sample(sample: dict[str, Any]) -> ContainerMetrics:
             if cpu_nanocores is not None
             else None,
             "memory": _uint(memory.get("working_set")),
-            "network_received": _sum_counters(interfaces, "rx_bytes"),
-            "network_sent": _sum_counters(interfaces, "tx_bytes"),
         }.items()
         if value is not None
     }
