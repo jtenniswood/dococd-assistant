@@ -1,5 +1,5 @@
 {
-  "domain": "dococd",
+  "domain": "dococd_assistant",
   "name": "dococd-assistant",
   "codeowners": ["@jtenniswood"],
   "config_flow": true,

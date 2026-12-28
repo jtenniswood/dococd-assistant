@@ -44,7 +44,7 @@ one key for all of them.
 
 ## Connect a machine
 
-[![Set up dococd-assistant in Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=dococd)
+[![Set up dococd-assistant in Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=dococd_assistant)
 
 1. Use the setup button after restarting, or open **Settings → Devices & services → Add integration → dococd-assistant**.
 2. Give the machine a name, such as **NAS**. Enter the base URL, such as

@@ -1,6 +1,6 @@
 """Constants for Doco-CD monitoring."""
 
-DOMAIN = "dococd"
+DOMAIN = "dococd_assistant"
 CONF_CONTEXT = "context"
 DEFAULT_CONTEXT = "default"
 POLL_INTERVAL = 30
