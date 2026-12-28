@@ -1,0 +1,272 @@
+"""Exercise Home Assistant's setup and sensors over the Doco-CD HTTP contract."""
+
+from dataclasses import dataclass, field
+
+import pytest
+from aiohttp import web
+from aiohttp.test_utils import TestServer
+from homeassistant import loader
+from homeassistant.bootstrap import async_load_base_functionality
+from homeassistant.config_entries import ConfigEntries, ConfigEntryState
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry
+from homeassistant.setup import async_setup_component
+
+
+def container(health: str = "", state: str = "running") -> dict:
+    return {
+        "Name": "photos-web-1",
+        "State": state,
+        "Health": health,
+        "Service": "web",
+        "Image": "example/photos:1",
+        "Labels": {
+            "cd.doco.deployment.target.sha": "revision1",
+            "example.secret": "should-never-be-exposed",
+        },
+    }
+
+
+def run(status: str, context: str, job_id: str, trigger: str = "poll") -> dict:
+    return {
+        "job_id": job_id,
+        "status": status,
+        "trigger": trigger,
+        "deployments": [{"context": context, "stack": "photos"}],
+        "message": "raw logs should never be exposed",
+        "repository": "https://credentials@example.com/photos.git",
+    }
+
+
+@dataclass
+class DocoServer:
+    """Simulate the documented API responses, including empty project 404s."""
+
+    url: str = ""
+    key: str = "secret"
+    permitted: bool = True
+    down: set[str] = field(default_factory=set)
+    projects: dict = field(default_factory=dict)
+    runs: list[dict] = field(default_factory=list)
+
+    async def get(self, request: web.Request) -> web.Response:
+        assert request.method == "GET"
+        if request.headers.get("x-api-key") != self.key:
+            return web.json_response({"error": "unauthorized"}, status=401)
+        if not self.permitted:
+            return web.json_response({"error": "forbidden"}, status=403)
+        path = request.match_info["path"]
+        if path == "runs":
+            return web.json_response({"content": self.runs, "job_id": "request"})
+        context = request.query.get("context", "default")
+        if context in self.down:
+            return web.json_response({"error": "docker unavailable"}, status=503)
+        headers = {"X-Doco-CD-Context": context}
+        projects = self.projects.get(context)
+        if projects is None:
+            return web.json_response(
+                {"error": f"unknown docker context: {context}"},
+                status=400,
+                headers=headers,
+            )
+        if path == "projects":
+            assert request.query["all"] == "true"
+            if not projects:
+                return web.json_response(
+                    {"error": "no projects found"}, status=404, headers=headers
+                )
+            return web.json_response(
+                {"content": [{"Name": project} for project in projects]},
+                headers=headers,
+            )
+        name = path.removeprefix("project/")
+        if not projects.get(name):
+            return web.json_response(
+                {"error": f"project not found: {name}"}, status=404, headers=headers
+            )
+        return web.json_response({"content": projects[name]}, headers=headers)
+
+
+@pytest.fixture
+async def hass(tmp_path):
+    instance = HomeAssistant(str(tmp_path))
+    instance.config_entries = ConfigEntries(instance, {})
+    loader.async_setup(instance)
+    assert await async_load_base_functionality(instance)
+    assert await async_setup_component(instance, "network", {})
+    try:
+        yield instance
+    finally:
+        await instance.async_stop(force=True)
+
+
+@pytest.fixture
+async def server():
+    instance = DocoServer()
+    app = web.Application()
+    app.router.add_get("/proxy/v1/api/{path:.*}", instance.get, allow_head=False)
+    async with TestServer(app) as test_server:
+        instance.url = str(test_server.make_url("/proxy/"))
+        yield instance
+
+
+async def add_machine(hass, server, name, context="", key="secret"):
+    result = await hass.config_entries.flow.async_init(
+        "dococd", context={"source": "user"}
+    )
+    return await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {"name": name, "url": server.url, "context": context, "api_key": key},
+    )
+
+
+def state(hass, platform, entry, suffix):
+    entity_id = entity_registry.async_get(hass).async_get_entity_id(
+        platform, "dococd", f"{entry.entry_id}:{suffix}"
+    )
+    return hass.states.get(entity_id) if entity_id else None
+
+
+async def test_machine_isolation_and_dynamic_discovery(hass, server):
+    """The same project and container names can appear on different machines."""
+    server.projects = {
+        "default": {"photos": [container("healthy")]},
+        "remote": {"photos": [container("unhealthy")]},
+    }
+    server.runs = [
+        run("failed", "remote", "job2"),
+        run("succeeded", "default", "job1"),
+    ]
+    local = (await add_machine(hass, server, "NAS"))["result"]
+    remote = (await add_machine(hass, server, "Media Server", "remote"))["result"]
+    await hass.async_block_till_done()
+    assert local.state is ConfigEntryState.LOADED
+    assert remote.state is ConfigEntryState.LOADED
+    suffix = "photos:container:photos-web-1"
+    healthy = state(hass, "sensor", local, suffix)
+    assert healthy.state == "healthy"
+    assert healthy.attributes["deployed_revision"] == "revision1"
+    assert "example.secret" not in healthy.attributes
+    assert state(hass, "sensor", remote, suffix).state == "unhealthy"
+    assert state(hass, "sensor", local, "photos:deployment").state == "succeeded"
+    assert state(hass, "sensor", remote, "photos:deployment").state == "failed"
+    latest = state(hass, "sensor", local, "deployment")
+    assert latest.state == "failed"
+    assert latest.attributes["job_id"] == "job2"
+    assert "repository" not in latest.attributes
+    assert "message" not in latest.attributes
+
+    server.down.add("default")
+    await local.runtime_data.async_refresh()
+    assert state(hass, "binary_sensor", local, "connection").state == "off"
+    assert state(hass, "sensor", local, suffix).state == "unavailable"
+    assert state(hass, "binary_sensor", remote, "connection").state == "on"
+    assert state(hass, "sensor", remote, suffix).state == "unhealthy"
+
+    server.down.clear()
+    server.projects["default"]["photos"] = [
+        container(state="exited"),
+        {**container(), "Name": "photos-web-2"},
+        {
+            **container(),
+            "Name": "photos-web-run-oneoff",
+            "Labels": {"com.docker.compose.oneoff": "True"},
+        },
+    ]
+    await local.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    assert state(hass, "binary_sensor", local, "connection").state == "on"
+    assert state(hass, "sensor", local, suffix).state == "exited"
+    assert (
+        state(hass, "sensor", local, "photos:container:photos-web-2").state == "running"
+    )
+    assert not state(hass, "sensor", local, "photos:container:photos-web-run-oneoff")
+
+    server.projects["default"] = {}
+    await local.runtime_data.async_refresh()
+    assert state(hass, "binary_sensor", local, "connection").state == "on"
+    assert state(hass, "sensor", local, suffix).state == "unavailable"
+    assert state(hass, "sensor", local, "photos:deployment").state == "unavailable"
+    assert await hass.config_entries.async_unload(local.entry_id)
+    assert local.state is ConfigEntryState.NOT_LOADED
+    assert state(hass, "sensor", local, suffix).attributes["restored"]
+    assert state(hass, "sensor", remote, suffix).state == "unhealthy"
+
+
+async def test_setup_validation_and_empty_inventory(hass, server):
+    """Empty machines can be set up while bad credentials and contexts are rejected."""
+    server.projects = {"default": {}}
+    invalid = await add_machine(hass, server, "NAS", key="wrong")
+    assert invalid["errors"] == {"api_key": "invalid_auth"}
+    server.permitted = False
+    forbidden = await add_machine(hass, server, "NAS")
+    assert forbidden["errors"] == {"api_key": "missing_permissions"}
+    server.permitted = True
+    unknown = await add_machine(hass, server, "NAS", "unknown")
+    assert unknown["errors"] == {"base": "unknown_context"}
+
+    result = await add_machine(hass, server, "NAS")
+    entry = result["result"]
+    assert entry.state is ConfigEntryState.LOADED
+    assert state(hass, "sensor", entry, "deployment").state == "no_runs"
+    duplicate = await add_machine(hass, server, "Same machine", "default")
+    assert duplicate["reason"] == "already_configured"
+
+
+async def test_reconfigure_retains_entity_identity(hass, server):
+    """Rotating a key and changing the label preserve the container entity ID."""
+    server.projects = {"default": {"photos": [container("healthy")]}}
+    entry = (await add_machine(hass, server, "NAS"))["result"]
+    await hass.async_block_till_done()
+    suffix = "photos:container:photos-web-1"
+    before = state(hass, "sensor", entry, suffix).entity_id
+    result = await hass.config_entries.flow.async_init(
+        "dococd", context={"source": "reconfigure", "entry_id": entry.entry_id}
+    )
+    server.key = "new-secret"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {"name": "Renamed NAS", "url": server.url, "api_key": server.key},
+    )
+    assert result["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+    assert entry.title == "Renamed NAS"
+    assert state(hass, "sensor", entry, suffix).entity_id == before
+    assert state(hass, "sensor", entry, suffix).state == "healthy"
+
+
+async def test_rejected_key_triggers_reauth(hass, server):
+    """A refused key opens Home Assistant's reauthentication flow."""
+    server.projects = {"default": {}}
+    entry = (await add_machine(hass, server, "NAS"))["result"]
+    server.key = "rotated"
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    flows = hass.config_entries.flow.async_progress_by_handler("dococd")
+    reauth = next(flow for flow in flows if flow["context"]["source"] == "reauth")
+    result = await hass.config_entries.flow.async_configure(
+        reauth["flow_id"], {"api_key": "rotated"}
+    )
+    assert result["reason"] == "reauth_successful"
+    await hass.async_block_till_done()
+    assert state(hass, "binary_sensor", entry, "connection").state == "on"
+
+
+async def test_two_doco_cd_addresses(hass, server):
+    """Two independent Doco-CD servers can both use the default context."""
+    server.projects = {"default": {"photos": [container("healthy")]}}
+    second = DocoServer(
+        key="different", projects={"default": {"photos": [container("starting")]}}
+    )
+    app = web.Application()
+    app.router.add_get("/proxy/v1/api/{path:.*}", second.get, allow_head=False)
+    async with TestServer(app) as second_server:
+        second.url = str(second_server.make_url("/proxy"))
+        first_entry = (await add_machine(hass, server, "NAS"))["result"]
+        second_entry = (await add_machine(hass, second, "Mini PC", key=second.key))[
+            "result"
+        ]
+        await hass.async_block_till_done()
+        suffix = "photos:container:photos-web-1"
+        assert state(hass, "sensor", first_entry, suffix).state == "healthy"
+        assert state(hass, "sensor", second_entry, suffix).state == "starting"

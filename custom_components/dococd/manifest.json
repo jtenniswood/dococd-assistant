@@ -1,0 +1,11 @@
+{
+  "domain": "dococd",
+  "name": "Doco-CD",
+  "codeowners": ["@jtenniswood"],
+  "config_flow": true,
+  "documentation": "https://github.com/jtenniswood/dococd-homeassistant#readme",
+  "integration_type": "hub",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/jtenniswood/dococd-homeassistant/issues",
+  "version": "0.1.0"
+}

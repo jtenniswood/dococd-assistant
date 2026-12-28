@@ -1,0 +1,143 @@
+"""Expose deployment statuses and Compose container health."""
+
+from typing import Any
+
+from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+
+from .api import Container, Run
+from .const import CONTAINER_STATES, RUN_STATES
+from .coordinator import DocoEntry
+from .entity import DocoEntity
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: DocoEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    """Discover existing and new Compose containers without restarting."""
+    coordinator = entry.runtime_data
+    seen_projects: set[str] = set()
+    seen_containers: set[tuple[str, str]] = set()
+    async_add_entities([DocoRunSensor(entry)])
+
+    @callback
+    def add_projects() -> None:
+        if not coordinator.last_update_success:
+            return
+        entities: list[SensorEntity] = []
+        for project, containers in coordinator.data.projects.items():
+            if project not in seen_projects:
+                entities.append(DocoRunSensor(entry, project))
+                seen_projects.add(project)
+            for name in sorted(containers):
+                pair = (project, name)
+                if pair not in seen_containers:
+                    entities.append(DocoContainerSensor(entry, project, name))
+                    seen_containers.add(pair)
+        if entities:
+            async_add_entities(entities)
+
+    add_projects()
+    entry.async_on_unload(coordinator.async_add_listener(add_projects))
+
+
+class DocoRunSensor(DocoEntity, SensorEntity):
+    """Show the latest observed Doco-CD run or the latest run targeting a project."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = [*RUN_STATES, "no_runs"]
+
+    def __init__(self, entry: DocoEntry, project: str | None = None) -> None:
+        super().__init__(entry, "deployment", project=project)
+        self._project = project
+        self._attr_translation_key = "latest_run" if project is None else "project_run"
+
+    @property
+    def available(self) -> bool:
+        """Require a successful refresh and a present project."""
+        return super().available and (
+            self._project is None or self._project in self.coordinator.data.projects
+        )
+
+    @property
+    def _run(self) -> Run | None:
+        data = self.coordinator.data
+        return (
+            data.latest_run
+            if self._project is None
+            else data.project_runs.get(self._project)
+        )
+
+    @property
+    def native_value(self) -> str:
+        """Report the whole run's status as provided by Doco-CD."""
+        run = self._run
+        return run.status if run else "no_runs"
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Expose useful run metadata without raw logs or repository URLs."""
+        run = self._run
+        if run is None:
+            return None
+        return {
+            key: value
+            for key, value in {
+                "job_id": run.job_id,
+                "trigger": run.trigger,
+                "created_at": run.created_at,
+                "finished_at": run.finished_at,
+                "revision": run.revision,
+            }.items()
+            if value is not None
+        }
+
+
+class DocoContainerSensor(DocoEntity, SensorEntity):
+    """Show Docker health when available and lifecycle state otherwise."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = [*CONTAINER_STATES, "unknown"]
+    _attr_translation_key = "container_status"
+
+    def __init__(self, entry: DocoEntry, project: str, name: str) -> None:
+        super().__init__(entry, f"container:{name}", project=project)
+        self._project = project
+        self._container = name
+        self._attr_translation_placeholders = {"container": name}
+
+    @property
+    def _record(self) -> Container | None:
+        return self.coordinator.data.projects.get(self._project, {}).get(
+            self._container
+        )
+
+    @property
+    def available(self) -> bool:
+        """Become unavailable when the container is removed or polling fails."""
+        return super().available and self._record is not None
+
+    @property
+    def native_value(self) -> str | None:
+        """Return the current health or lifecycle state."""
+        record = self._record
+        return record.state if record else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, str] | None:
+        """Return the service, image and deployed revision when provided."""
+        record = self._record
+        if record is None:
+            return None
+        return {
+            key: value
+            for key, value in {
+                "service": record.service,
+                "image": record.image,
+                "deployed_revision": record.revision,
+            }.items()
+            if value is not None
+        }
