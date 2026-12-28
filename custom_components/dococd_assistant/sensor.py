@@ -26,6 +26,7 @@ _RESOURCE_SENSORS = (
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
         icon="mdi:cpu-64-bit",
+        suggested_display_precision=0,
     ),
     SensorEntityDescription(
         key="memory",
@@ -33,18 +34,8 @@ _RESOURCE_SENSORS = (
         native_unit_of_measurement=UnitOfInformation.BYTES,
         device_class=SensorDeviceClass.DATA_SIZE,
         state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
         suggested_unit_of_measurement=UnitOfInformation.MEBIBYTES,
-    ),
-    *(
-        SensorEntityDescription(
-            key=key,
-            translation_key=f"container_{key}",
-            native_unit_of_measurement=UnitOfInformation.BYTES,
-            device_class=SensorDeviceClass.DATA_SIZE,
-            state_class=SensorStateClass.TOTAL_INCREASING,
-            suggested_unit_of_measurement=UnitOfInformation.MEBIBYTES,
-        )
-        for key in ("network_received", "network_sent")
     ),
 )
 
@@ -55,7 +46,7 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Discover existing and new Compose containers without restarting."""
-    # Remove disk sensors registered by versions that exposed cAdvisor disk I/O.
+    # Remove retired cAdvisor sensors from existing installations.
     registry = entity_registry.async_get(hass)
     for registered in entity_registry.async_entries_for_config_entry(
         registry, entry.entry_id
@@ -64,7 +55,7 @@ async def async_setup_entry(
             registered.platform == DOMAIN
             and registered.domain == "sensor"
             and registered.unique_id.rpartition(":container:")[2].endswith(
-                (":disk_read", ":disk_written")
+                (":disk_read", ":disk_written", ":network_received", ":network_sent")
             )
         ):
             registry.async_remove(registered.entity_id)

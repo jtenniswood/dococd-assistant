@@ -207,8 +207,7 @@ cannot save the address, check that it can reach the host and port.
 
 Resource sensors appear under the same Compose project devices as container
 status. They use the machine's check interval. CPU uses 100% for one fully
-used core, and memory shows the working set. Network sensors show
-cumulative transferred bytes since the container started. Readings are
+used core, and memory shows the working set. Readings are
 unavailable when a container is stopped or cAdvisor cannot report that metric.
 Container health and deployment monitoring continue during cAdvisor outages.
 

@@ -142,12 +142,6 @@
       },
       "container_memory": {
         "name": "{container} memory usage"
-      },
-      "container_network_received": {
-        "name": "{container} network received"
-      },
-      "container_network_sent": {
-        "name": "{container} network sent"
       }
     }
   }
