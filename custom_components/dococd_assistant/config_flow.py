@@ -148,7 +148,16 @@ class DocoConfigFlow(ConfigFlow, domain=DOMAIN):
         else:
             schema[vol.Optional(CONF_API_KEY)] = _PASSWORD
         return self.async_show_form(
-            step_id=step_id, data_schema=vol.Schema(schema), errors=errors
+            step_id=step_id,
+            data_schema=vol.Schema(schema),
+            errors=errors,
+            description_placeholders={
+                "setup_url": "https://github.com/jtenniswood/dococd-assistant#prepare-doco-cd",
+                "https_example": "https://doco.example.com",
+                "http_example": "http://nas.local:8080",
+            }
+            if entry is None
+            else None,
         )
 
     async def _async_validate(self, data: dict[str, Any]) -> dict[str, str]:
