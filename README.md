@@ -1,19 +1,19 @@
-# Doco-CD for Home Assistant
+# dococd-assistant for Home Assistant
 
 Monitor Docker Compose containers and Doco-CD deployments from Home Assistant.
 Add a connection for every machine or Docker context you want to monitor.
 The integration uses the Doco-CD REST API and refreshes every 30 seconds.
 
 <!-- ha-marketplace:exclude-start -->
-## Install Doco-CD
+## Install dococd-assistant
 
-[![Open Doco-CD in Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=jtenniswood&repository=dococd-homeassistant&category=integration)
+[![Open dococd-assistant in Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=jtenniswood&repository=dococd-assistant&category=integration)
 
 On Home Assistant 2026.11 or later, open the button above, confirm the repository,
 choose **Install**, then restart Home Assistant. Connect GitHub if prompted.
 
 You can also go to **Settings → Marketplace → Add from link** and paste
-`https://github.com/jtenniswood/dococd-homeassistant`.
+`https://github.com/jtenniswood/dococd-assistant`.
 <!-- ha-marketplace:exclude-end -->
 
 ## Prepare Doco-CD
@@ -44,9 +44,9 @@ one key for all of them.
 
 ## Connect a machine
 
-[![Set up Doco-CD in Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=dococd)
+[![Set up dococd-assistant in Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=dococd_assistant)
 
-1. Use the setup button after restarting, or open **Settings → Devices & services → Add integration → Doco-CD**.
+1. Use the setup button after restarting, or open **Settings → Devices & services → Add integration → dococd-assistant**.
 2. Give the machine a name, such as **NAS**. Enter the base URL, such as
    `https://doco.example.com`, and your API key.
 3. Leave **Docker context** blank for the default machine. If one server manages

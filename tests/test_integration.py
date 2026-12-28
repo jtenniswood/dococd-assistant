@@ -115,7 +115,7 @@ async def server():
 
 async def add_machine(hass, server, name, context="", key="secret"):
     result = await hass.config_entries.flow.async_init(
-        "dococd", context={"source": "user"}
+        "dococd_assistant", context={"source": "user"}
     )
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
@@ -136,7 +136,7 @@ async def add_machine(hass, server, name, context="", key="secret"):
 
 def state(hass, platform, entry, suffix):
     entity_id = entity_registry.async_get(hass).async_get_entity_id(
-        platform, "dococd", f"{entry.entry_id}:{suffix}"
+        platform, "dococd_assistant", f"{entry.entry_id}:{suffix}"
     )
     return hass.states.get(entity_id) if entity_id else None
 
@@ -235,7 +235,8 @@ async def test_reconfigure_retains_entity_identity(hass, server):
     suffix = "photos:container:photos-web-1"
     before = state(hass, "sensor", entry, suffix).entity_id
     result = await hass.config_entries.flow.async_init(
-        "dococd", context={"source": "reconfigure", "entry_id": entry.entry_id}
+        "dococd_assistant",
+        context={"source": "reconfigure", "entry_id": entry.entry_id},
     )
     server.key = "new-secret"
     result = await hass.config_entries.flow.async_configure(
@@ -256,7 +257,7 @@ async def test_rejected_key_triggers_reauth(hass, server):
     server.key = "rotated"
     await entry.runtime_data.async_refresh()
     await hass.async_block_till_done()
-    flows = hass.config_entries.flow.async_progress_by_handler("dococd")
+    flows = hass.config_entries.flow.async_progress_by_handler("dococd_assistant")
     reauth = next(flow for flow in flows if flow["context"]["source"] == "reauth")
     result = await hass.config_entries.flow.async_configure(
         reauth["flow_id"], {"api_key": "rotated"}

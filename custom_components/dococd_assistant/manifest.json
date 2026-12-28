@@ -1,0 +1,11 @@
+{
+  "domain": "dococd_assistant",
+  "name": "dococd-assistant",
+  "codeowners": ["@jtenniswood"],
+  "config_flow": true,
+  "documentation": "https://github.com/jtenniswood/dococd-assistant#readme",
+  "integration_type": "hub",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/jtenniswood/dococd-assistant/issues",
+  "version": "0.2.1"
+}
