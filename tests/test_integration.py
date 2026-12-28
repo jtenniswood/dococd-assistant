@@ -1,6 +1,7 @@
 """Exercise Home Assistant's setup and sensors over the Doco-CD HTTP contract."""
 
 from dataclasses import dataclass, field
+from datetime import timedelta
 
 import pytest
 from aiohttp import web
@@ -9,7 +10,7 @@ from homeassistant import loader
 from homeassistant.bootstrap import async_load_base_functionality
 from homeassistant.config_entries import ConfigEntries, ConfigEntryState
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import entity_registry
+from homeassistant.helpers import device_registry, entity_registry
 from homeassistant.setup import async_setup_component
 
 
@@ -138,6 +139,7 @@ async def add_machine(hass, server, name, context="", key="secret"):
         )
         preview = result["description_placeholders"]
         assert preview["summary"] == str(expected)
+        assert len(preview["preview"].splitlines()) == expected
         if expected:
             assert "photos-web-1" in preview["preview"]
         return await hass.config_entries.flow.async_configure(
@@ -168,6 +170,13 @@ async def test_machine_isolation_and_dynamic_discovery(hass, server):
     await hass.async_block_till_done()
     assert local.state is ConfigEntryState.LOADED
     assert remote.state is ConfigEntryState.LOADED
+    registry = device_registry.async_get(hass)
+    for entry in (local, remote):
+        project = registry.async_get_device_by_identifier(
+            ("dococd_assistant", f"{entry.entry_id}:photos"), entry.entry_id
+        )
+        assert project.name == "photos"
+        assert project.via_device_id == entry.runtime_data.device_id
     suffix = "photos:container:photos-web-1"
     healthy = state(hass, "sensor", local, suffix)
     assert healthy.state == "healthy"
@@ -246,6 +255,13 @@ async def test_reconfigure_retains_entity_identity(hass, server):
     await hass.async_block_till_done()
     suffix = "photos:container:photos-web-1"
     before = state(hass, "sensor", entry, suffix).entity_id
+    registry = device_registry.async_get(hass)
+    project = registry.async_get_device_by_identifier(
+        ("dococd_assistant", f"{entry.entry_id}:photos"), entry.entry_id
+    )
+    registry.async_update_device(
+        project.id, name="NAS photos", name_by_user="My photos"
+    )
     result = await hass.config_entries.flow.async_init(
         "dococd_assistant",
         context={"source": "reconfigure", "entry_id": entry.entry_id},
@@ -260,6 +276,37 @@ async def test_reconfigure_retains_entity_identity(hass, server):
     assert entry.title == "Renamed NAS"
     assert state(hass, "sensor", entry, suffix).entity_id == before
     assert state(hass, "sensor", entry, suffix).state == "healthy"
+    project = registry.async_get(project.id)
+    assert project.name == "photos"
+    assert project.name_by_user == "My photos"
+
+
+async def test_large_inventory_and_monitoring_options(hass, server):
+    """Preview and monitor more than 20 containers and apply a new check interval."""
+    server.projects = {
+        "default": {
+            "photos": [{**container(), "Name": f"photos-web-{i}"} for i in range(1, 26)]
+        },
+        "remote": {},
+    }
+    local = (await add_machine(hass, server, "NAS"))["result"]
+    remote = (await add_machine(hass, server, "Remote", "remote"))["result"]
+    await hass.async_block_till_done()
+    for i in range(1, 26):
+        assert state(hass, "sensor", local, f"photos:container:photos-web-{i}")
+    assert local.runtime_data.update_interval == timedelta(seconds=60)
+
+    result = await hass.config_entries.options.async_init(local.entry_id)
+    assert result["data_schema"]({}) == {"poll_interval": 60}
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"poll_interval": 90}
+    )
+    assert result["type"] == "create_entry"
+    await hass.async_block_till_done()
+    assert local.runtime_data.update_interval == timedelta(seconds=90)
+    assert remote.runtime_data.update_interval == timedelta(seconds=60)
+    result = await hass.config_entries.options.async_init(local.entry_id)
+    assert result["data_schema"]({}) == {"poll_interval": 90}
 
 
 async def test_rejected_key_triggers_reauth(hass, server):

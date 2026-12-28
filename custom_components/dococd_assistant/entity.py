@@ -23,7 +23,7 @@ class DocoEntity(CoordinatorEntity[DocoCoordinator]):
         else:
             self._attr_device_info = DeviceInfo(
                 identifiers={(DOMAIN, scope)},
-                name=f"{entry.title} {project}",
+                name=project,
                 model="Docker Compose project",
                 via_device_id=self.coordinator.device_id,
             )

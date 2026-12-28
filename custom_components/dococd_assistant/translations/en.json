@@ -32,7 +32,7 @@
       },
       "confirm": {
         "title": "Review container monitoring",
-        "description": "**Connected · {summary} Compose containers**\n\n{preview}\n\nShowing up to 20. All containers refresh every 30 seconds. New containers appear automatically. If you expected more, check the Docker context.\n\n**Running** means Docker has no health result. **Unhealthy** means a health check failed.",
+        "description": "**Connected · {summary} Compose containers**\n\n{preview}\n\nHome Assistant checks this machine every {poll_interval} seconds by default. You can change the interval in the machine's integration settings. New containers appear automatically.\n\n**Running** means Docker has no health result. **Unhealthy** means a health check failed.",
         "data": {
           "name": "Machine name"
         }
@@ -65,6 +65,19 @@
     },
     "abort": {
       "already_configured": "This Doco-CD address and Docker context are already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Monitoring settings",
+        "data": {
+          "poll_interval": "Check interval (seconds)"
+        },
+        "data_description": {
+          "poll_interval": "How often Home Assistant checks this machine for container and deployment status."
+        }
+      }
     }
   },
   "entity": {

@@ -12,7 +12,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from yarl import URL
 
 from .api import DocoAuthError, DocoClient, DocoError, Snapshot
-from .const import CONF_CONTEXT, DOMAIN, POLL_INTERVAL
+from .const import CONF_CONTEXT, CONF_POLL_INTERVAL, DEFAULT_POLL_INTERVAL, DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -30,7 +30,9 @@ class DocoCoordinator(DataUpdateCoordinator[Snapshot]):
             _LOGGER,
             config_entry=entry,
             name=f"{DOMAIN} ({entry.title})",
-            update_interval=timedelta(seconds=POLL_INTERVAL),
+            update_interval=timedelta(
+                seconds=entry.options.get(CONF_POLL_INTERVAL, DEFAULT_POLL_INTERVAL)
+            ),
             always_update=False,
         )
         self.client = DocoClient(
