@@ -9,6 +9,11 @@ on:
 permissions:
   contents: read
 
+# Serialize main pushes before validation so a faster run cannot release first.
+concurrency:
+  group: ${{ github.event_name == 'push' && 'main-releases' || github.run_id }}
+  queue: max
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -38,3 +43,26 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - uses: home-assistant/actions/hassfest@master
+
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [test, hacs, hassfest]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Publish a release for a merged pull request
+        run: |
+          merged=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
+            --jq 'any(.[]; .base.ref == "main" and .merged_at != null and .merge_commit_sha == env.GITHUB_SHA)')
+          if [[ "$merged" == true ]]; then
+            bash .github/release.sh
+          else
+            echo "Skipping release for a direct push."
+          fi
