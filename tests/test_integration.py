@@ -8,6 +8,7 @@ from aiohttp import web
 from aiohttp.test_utils import TestServer
 from homeassistant import loader
 from homeassistant.bootstrap import async_load_base_functionality
+from homeassistant.components.sensor import async_rounded_state
 from homeassistant.config_entries import ConfigEntries, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry, entity_registry
@@ -333,7 +334,7 @@ async def test_optional_container_resource_sensors(hass, server):
         "remote": {"photos": [{**container(), "ID": replacement_id}]},
     }
     sample = {
-        "cpu_inst": {"usage": {"total": 1_250_000_000}},
+        "cpu_inst": {"usage": {"total": 1_252_500_000}},
         "has_memory": True,
         "memory": {"working_set": 2_097_152},
         "network": {
@@ -377,23 +378,14 @@ async def test_optional_container_resource_sensors(hass, server):
     )
     assert result["type"] == "create_entry"
     await hass.async_block_till_done()
-    readings = {
-        "cpu": 125,
-        "memory": 2,
-    }
-    for key, expected in readings.items():
-        sensor_state = state(hass, "sensor", local, f"{prefix}:{key}")
-        assert float(sensor_state.state) == expected
-        assert sensor_state.attributes["unit_of_measurement"] == (
-            "%" if key == "cpu" else "MiB"
-        )
+    cpu = state(hass, "sensor", local, f"{prefix}:cpu")
+    assert float(cpu.state) == 125.25
+    assert cpu.attributes["unit_of_measurement"] == "%"
+    assert async_rounded_state(hass, cpu.entity_id, cpu) == "125"
     memory = state(hass, "sensor", local, f"{prefix}:memory")
-    assert (
-        registry.async_get(memory.entity_id).options["sensor"][
-            "suggested_display_precision"
-        ]
-        == 1
-    )
+    assert float(memory.state) == 2
+    assert memory.attributes["unit_of_measurement"] == "MiB"
+    assert async_rounded_state(hass, memory.entity_id, memory) == "2.0"
     assert state(hass, "sensor", remote, f"{prefix}:cpu") is None
     for retired in retired_sensors:
         assert registry.async_get(retired.entity_id) is None
@@ -411,7 +403,7 @@ async def test_optional_container_resource_sensors(hass, server):
     server.stats_down = False
     await local.runtime_data.async_refresh()
     cpu = state(hass, "sensor", local, f"{prefix}:cpu")
-    assert float(cpu.state) == 125
+    assert float(cpu.state) == 125.25
     local_container["ID"] = replacement_id
     await local.runtime_data.async_refresh()
     cpu_after_recreate = state(hass, "sensor", local, f"{prefix}:cpu")

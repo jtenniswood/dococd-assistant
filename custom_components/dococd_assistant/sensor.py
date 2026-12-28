@@ -26,6 +26,7 @@ _RESOURCE_SENSORS = (
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
         icon="mdi:cpu-64-bit",
+        suggested_display_precision=0,
     ),
     SensorEntityDescription(
         key="memory",
