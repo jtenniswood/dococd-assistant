@@ -142,15 +142,65 @@ to **Unhealthy** or **Exited**, or **Latest Doco-CD run** changing to **Failed**
 
 ## Add container resource sensors
 
-1. Run [cAdvisor](https://github.com/google/cadvisor#quick-start) on each Docker
-   machine whose CPU, memory, network and disk activity you want to monitor.
-   If Doco-CD uses port 8080, change the cAdvisor port mapping to an unused port,
-   such as `192.168.1.50:8091:8080` with your Docker machine's LAN IP. Make this
-   address reachable from Home Assistant on your private network.
-2. In Home Assistant, go to **Settings → Devices & services → Doco-CD**.
-   Open **Configure** for that machine and enter its **cAdvisor address**, such as
-   `http://192.168.1.50:8091`. Each machine uses its own cAdvisor address,
-   even when several machines share one Doco-CD server.
+### 1. Start cAdvisor on each Docker machine
+
+Run one cAdvisor container on every Linux Docker host whose containers you want to
+monitor. If cAdvisor is already running on a host, use its existing address.
+
+On each host, create a `cadvisor` directory and save the following as `compose.yaml`
+inside it. Replace `192.168.1.50` with that host's LAN IP. The example publishes
+cAdvisor on port 8091 so it can run alongside Doco-CD on port 8080. If port 8091
+is already taken, change the middle number in the port mapping.
+
+```yaml
+services:
+  cadvisor:
+    image: ghcr.io/google/cadvisor:v0.62.0
+    restart: unless-stopped
+    privileged: true
+    cgroup: host
+    devices:
+      - /dev/kmsg:/dev/kmsg
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker:/var/lib/docker:ro
+      - /dev/disk:/dev/disk:ro
+    ports:
+      - "192.168.1.50:8091:8080"
+```
+
+This example uses the standard Linux Docker paths and gives cAdvisor access to
+host statistics. The web interface and stats API are open to clients that can
+reach the port. Keep it on your private network, allow access from Home Assistant,
+and avoid forwarding it through your router. For hosts with a different Docker
+layout or device paths, see the [cAdvisor running instructions](https://github.com/google/cadvisor/blob/master/docs/running.md).
+
+Run these commands from the directory containing `compose.yaml`.
+
+```sh
+docker compose up -d
+docker compose ps
+```
+
+Open `http://192.168.1.50:8091` in a browser on your private network. To check the
+same stats API Home Assistant uses, run this with your host's IP and port.
+
+```sh
+curl --fail --silent --show-error 'http://192.168.1.50:8091/api/v2.0/stats?type=docker&recursive=true&count=2'
+```
+
+Look for a JSON response with Docker container IDs. If cAdvisor fails to start or
+shows no Docker containers, check `docker compose logs --tail=50 cadvisor` on that host.
+
+### 2. Connect each cAdvisor host in Home Assistant
+
+Go to **Settings → Devices & services → Doco-CD** and open **Configure** for that
+machine. Set **cAdvisor address** to its base URL, for example
+`http://192.168.1.50:8091`, and save. Repeat for each machine, using its own cAdvisor
+address even when several machines share one Doco-CD server. If Home Assistant
+cannot save the address, check that it can reach the host and port.
 
 Resource sensors appear under the same Compose project devices as container
 status. They use the machine's check interval. CPU uses 100% for one fully
