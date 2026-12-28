@@ -387,6 +387,13 @@ async def test_optional_container_resource_sensors(hass, server):
         assert sensor_state.attributes["unit_of_measurement"] == (
             "%" if key == "cpu" else "MiB"
         )
+    memory = state(hass, "sensor", local, f"{prefix}:memory")
+    assert (
+        registry.async_get(memory.entity_id).options["sensor"][
+            "suggested_display_precision"
+        ]
+        == 1
+    )
     assert state(hass, "sensor", remote, f"{prefix}:cpu") is None
     for retired in retired_sensors:
         assert registry.async_get(retired.entity_id) is None

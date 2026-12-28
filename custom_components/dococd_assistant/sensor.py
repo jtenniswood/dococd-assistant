@@ -33,6 +33,7 @@ _RESOURCE_SENSORS = (
         native_unit_of_measurement=UnitOfInformation.BYTES,
         device_class=SensorDeviceClass.DATA_SIZE,
         state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
         suggested_unit_of_measurement=UnitOfInformation.MEBIBYTES,
     ),
 )
