@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Add a Doco-CD machine",
-        "description": "Add one machine at a time. Use the Doco-CD server address without /v1/api or /v1/webhook. Create an API key with `projects:inspect` and `runs:read`. [View the setup example](https://github.com/jtenniswood/dococd-assistant#prepare-doco-cd).",
+        "description": "Add one machine at a time. Use the Doco-CD server address without /v1/api or /v1/webhook. Create an API key with `projects:inspect` and `runs:read`. [View the setup example]({setup_url}).",
         "data": {
           "name": "Machine name",
           "url": "Doco-CD base URL",
@@ -12,7 +12,7 @@
         },
         "data_description": {
           "name": "A name you will recognize, such as NAS or Home Server.",
-          "url": "For example, https://doco.example.com or http://nas.local:8080.",
+          "url": "For example, {https_example} or {http_example}.",
           "context": "Leave blank for the default Docker host. For a remote Docker host, enter the context name configured in Doco-CD."
         }
       },
