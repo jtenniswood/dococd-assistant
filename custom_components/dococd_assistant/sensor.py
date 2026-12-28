@@ -1,5 +1,6 @@
 """Expose deployment statuses and Compose container health."""
 
+from datetime import datetime
 from typing import Any
 
 from homeassistant.components.sensor import (
@@ -66,6 +67,7 @@ async def async_setup_entry(
         for project, containers in coordinator.data.projects.items():
             if project not in seen_projects:
                 entities.append(DocoRunSensor(entry, project))
+                entities.append(DocoLastDeployedSensor(entry, project))
                 seen_projects.add(project)
             for name in sorted(containers):
                 pair = (project, name)
@@ -152,6 +154,35 @@ class DocoRunSensor(DocoEntity, SensorEntity):
             }.items()
             if value is not None
         }
+
+
+class DocoLastDeployedSensor(DocoEntity, SensorEntity):
+    """Show the newest deployment timestamp recorded on a project's containers."""
+
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _attr_translation_key = "last_deployed"
+
+    def __init__(self, entry: DocoEntry, project: str) -> None:
+        super().__init__(entry, "last_deployed", project=project)
+        self._project = project
+
+    @property
+    def available(self) -> bool:
+        """Require a successful refresh and a present project."""
+        return super().available and self._project in self.coordinator.data.projects
+
+    @property
+    def native_value(self) -> datetime | None:
+        """Use the latest label when services were deployed at different times."""
+        containers = self.coordinator.data.projects.get(self._project, {})
+        return max(
+            (
+                container.deployed_at
+                for container in containers.values()
+                if container.deployed_at is not None
+            ),
+            default=None,
+        )
 
 
 class DocoContainerSensor(DocoEntity, SensorEntity):

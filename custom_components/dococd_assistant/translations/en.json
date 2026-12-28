@@ -115,6 +115,9 @@
           "no_runs": "No recent runs"
         }
       },
+      "last_deployed": {
+        "name": "Last deployed"
+      },
       "container_status": {
         "name": "{container} status",
         "state": {

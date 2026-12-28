@@ -120,6 +120,7 @@ its deployment history expires. Try again after its next deployment or choose
 | **Unhealthy containers** | Number of containers that Docker explicitly reports as unhealthy on this machine. Open the sensor to see their names. Stopped containers and containers without a health check are excluded. |
 | **Latest Doco-CD run** | The most recent webhook or polling run across the Doco-CD server. Entries sharing a Doco-CD URL see the same server-wide run here. |
 | **Latest deployment run** | The most recent run which targeted this Compose project in this Docker context. A run can cover multiple deployments, so its result is for the whole run. |
+| **Last deployed** | The newest Doco-CD deployment timestamp on the project's containers. On an Entities dashboard card, set the time format to **Relative** to display a value like **3 hours ago**. |
 | **Container status** | Docker health such as **Healthy**, **Starting** or **Unhealthy**, or the lifecycle state such as **Running**, **Exited** or **Restarting**. Service, image and deployed revision appear as attributes when supplied by Doco-CD. |
 
 Each Compose project appears as a device under its machine. The integration
@@ -135,7 +136,9 @@ between polls, so Home Assistant can miss short-lived intermediate states.
 Container entities stay available while Docker reports them, including stopped
 containers. Removed containers become unavailable.
 
-If deployment history becomes unavailable, container health continues to refresh.
+If deployment history becomes unavailable, container health and **Last deployed**
+continue to refresh. **Last deployed** shows **Unknown** until a container in
+the project has a valid Doco-CD deployment timestamp.
 
 To get alerts, add a Home Assistant automation for **Container status** changing
 to **Unhealthy** or **Exited**, or **Latest Doco-CD run** changing to **Failed**.

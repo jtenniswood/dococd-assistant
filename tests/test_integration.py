@@ -235,6 +235,7 @@ async def test_machine_isolation_and_dynamic_discovery(hass, server):
     assert state(hass, "binary_sensor", local, "connection").state == "on"
     assert state(hass, "sensor", local, suffix).state == "unavailable"
     assert state(hass, "sensor", local, "photos:deployment").state == "unavailable"
+    assert state(hass, "sensor", local, "photos:last_deployed").state == "unavailable"
     assert await hass.config_entries.async_unload(local.entry_id)
     assert local.state is ConfigEntryState.NOT_LOADED
     assert state(hass, "sensor", local, suffix).attributes["restored"]
@@ -476,6 +477,40 @@ async def test_health_during_history_outage(hass, server):
         state(hass, "sensor", entry, "photos:container:photos-web-1").state == "running"
     )
     assert state(hass, "sensor", entry, "deployment").state == "no_runs"
+
+
+async def test_last_deployed_uses_container_labels(hass, server):
+    """Show the newest valid deployment time even when run history is unavailable."""
+    server.projects = {"default": {"photos": [container()]}}
+    entry = (await add_machine(hass, server, "NAS"))["result"]
+    await hass.async_block_till_done()
+    suffix = "photos:last_deployed"
+    assert state(hass, "sensor", entry, suffix).state == "unknown"
+
+    server.runs_down = True
+    for index, timestamp in enumerate(
+        (
+            "2026-12-27T11:00:00Z",
+            "2026-12-27T12:30:00+02:00",
+            "2026-12-28T12:00:00",
+            "invalid",
+            "2026-12-28T12:00:00Z",
+        ),
+        start=2,
+    ):
+        item = container(state="exited")
+        item["Name"] = f"photos-web-{index}"
+        item["Labels"]["cd.doco.deployment.timestamp"] = timestamp
+        if index == 6:
+            item["Labels"]["com.docker.compose.oneoff"] = "True"
+        server.projects["default"]["photos"].append(item)
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+
+    deployed = state(hass, "sensor", entry, suffix)
+    assert deployed.attributes["device_class"] == "timestamp"
+    assert deployed.attributes["friendly_name"] == "photos Last deployed"
+    assert deployed.state == "2026-12-27T11:00:00+00:00"
 
 
 async def test_saved_address_and_webhook(hass, server):

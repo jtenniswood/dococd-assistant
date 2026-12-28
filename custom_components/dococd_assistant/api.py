@@ -2,6 +2,7 @@
 
 import asyncio
 from dataclasses import dataclass, field
+from datetime import datetime
 from http import HTTPStatus
 from typing import Any
 from urllib.parse import quote
@@ -42,6 +43,7 @@ class Container:
     image: str | None
     revision: str | None
     container_id: str | None
+    deployed_at: datetime | None
 
 
 @dataclass(frozen=True)
@@ -97,6 +99,17 @@ def normalize_url(value: str) -> URL:
 def _optional_text(item: dict[str, Any], key: str) -> str | None:
     value = item.get(key)
     return value if isinstance(value, str) and value else None
+
+
+def _deployment_timestamp(labels: dict[str, Any]) -> datetime | None:
+    value = _optional_text(labels, "cd.doco.deployment.timestamp")
+    if value is None:
+        return None
+    try:
+        timestamp = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return timestamp if timestamp.tzinfo is not None else None
 
 
 class DocoClient:
@@ -299,6 +312,7 @@ def _parse_containers(records: list[dict[str, Any]]) -> dict[str, Container]:
             image=_optional_text(item, "Image"),
             revision=_optional_text(labels, "cd.doco.deployment.target.sha"),
             container_id=_optional_text(item, "ID"),
+            deployed_at=_deployment_timestamp(labels),
         )
     return containers
 
