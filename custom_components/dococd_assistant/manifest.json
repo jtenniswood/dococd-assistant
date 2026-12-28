@@ -1,12 +1,16 @@
 {
   "domain": "dococd_assistant",
   "name": "Doco-CD",
-  "categories": ["computers_network.monitoring"],
-  "codeowners": ["@jtenniswood"],
+  "categories": [
+    "computers_network.monitoring"
+  ],
+  "codeowners": [
+    "@jtenniswood"
+  ],
   "config_flow": true,
   "documentation": "https://github.com/jtenniswood/dococd-assistant#readme",
   "integration_type": "hub",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/jtenniswood/dococd-assistant/issues",
-  "version": "0.3.0"
+  "version": "1.4"
 }
