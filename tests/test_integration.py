@@ -119,9 +119,19 @@ async def add_machine(hass, server, name, context="", key="secret"):
     )
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
-        {"url": server.url, "context": context, "api_key": key},
+        {"url": server.url, "api_key": key},
     )
 
+    if result.get("step_id") == "machine":
+        target = context or "default"
+        options = result["data_schema"].schema["machine"].config["options"]
+        if target not in {option["value"] for option in options}:
+            result = await hass.config_entries.flow.async_configure(
+                result["flow_id"], {"machine": "/manual"}
+            )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"machine": target}
+        )
     if result.get("step_id") == "confirm":
         expected = sum(
             len(items) for items in server.projects[context or "default"].values()
@@ -325,9 +335,13 @@ async def test_saved_address_and_webhook(hass, server):
     assert first.data["url"].endswith("/proxy")
     flow = hass.config_entries.flow
     form = await flow.async_init("dococd_assistant", context={"source": "user"})
-    preview = await flow.async_configure(
-        form["flow_id"], {"url": first.data["url"], "context": "nas"}
-    )
+    assert "context" not in form["data_schema"].schema
+    server.runs = [run("succeeded", "nas", "a"), run("failed", "nas", "b")]
+    machines = await flow.async_configure(form["flow_id"], {"url": first.data["url"]})
+    assert machines["step_id"] == "machine"
+    options = machines["data_schema"].schema["machine"].config["options"]
+    assert [option["value"] for option in options] == ["nas", "/manual"]
+    preview = await flow.async_configure(form["flow_id"], {"machine": "nas"})
     assert preview["step_id"] == "confirm"
     entry = (await flow.async_configure(form["flow_id"], {}))["result"]
     assert entry.title == "nas"
@@ -345,3 +359,34 @@ def test_setup_address():
     )
     with pytest.raises(ValueError):
         setup_address("https://user:secret@host")
+
+
+async def test_empty_history_and_offline_machine(hass, server):
+    server.projects = {"default": {}, "studio": {}}
+    server.runs = [run("succeeded", "old", "last")]
+    flow = hass.config_entries.flow
+    form = await flow.async_init("dococd_assistant", context={"source": "user"})
+    machines = await flow.async_configure(
+        form["flow_id"], {"url": server.url, "api_key": server.key}
+    )
+    assert machines["step_id"] == "machine"
+    retry = await flow.async_configure(form["flow_id"], {"machine": "old"})
+    assert retry["errors"] == {"base": "unknown_context"}
+    manual = await flow.async_configure(form["flow_id"], {"machine": "/manual"})
+    assert manual["step_id"] == "other_machine"
+    preview = await flow.async_configure(form["flow_id"], {"machine": "studio"})
+    assert preview["step_id"] == "confirm"
+
+
+async def test_address_change_requires_key(hass, server):
+    server.projects = {"default": {}}
+    entry = (await add_machine(hass, server, "NAS"))["result"]
+    flow = hass.config_entries.flow
+    form = await flow.async_init(
+        "dococd_assistant",
+        context={"source": "reconfigure", "entry_id": entry.entry_id},
+    )
+    result = await flow.async_configure(
+        form["flow_id"], {"name": "NAS", "url": "nas.local:8080"}
+    )
+    assert result["errors"] == {"api_key": "new_address_key"}

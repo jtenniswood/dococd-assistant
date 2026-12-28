@@ -174,6 +174,22 @@ class DocoClient:
             f"Unexpected response from the Doco-CD API (HTTP {status})"
         )
 
+    async def async_discover_machines(self) -> list[str]:
+        """Doco-CD identifies remote machines in the targets of recent runs."""
+        records = await self._get_list("runs", {"limit": "200"})
+        names = set()
+        for record in records:
+            targets = record.get("deployments")
+            if not isinstance(targets, list):
+                continue
+            for target in targets:
+                if isinstance(target, dict) and (
+                    name := _optional_text(target, "context")
+                ):
+                    names.add(name)
+        names.discard(DEFAULT_CONTEXT)
+        return [DEFAULT_CONTEXT, *sorted(names, key=str.casefold)]
+
     def _parse_history(
         self, records: list[dict[str, Any]]
     ) -> tuple[Run | None, dict[str, Run]]:

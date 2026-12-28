@@ -1,9 +1,9 @@
 [![Doco-CD](custom_components/dococd_assistant/brand/icon.png)](https://doco.cd/latest/)
 
-# dococd-assistant for Home Assistant
+# Doco-CD for Home Assistant
 
 Monitor Docker Compose containers and Doco-CD deployments from Home Assistant.
-Add a connection for every machine or Docker context you want to monitor.
+Choose the machines you want to monitor from each Doco-CD server.
 The integration uses the Doco-CD REST API and refreshes every 30 seconds.
 
 ## What you need
@@ -18,9 +18,9 @@ You can skip straight to [connecting a machine](#connect-a-machine) after instal
 For **Healthy** or **Unhealthy** readings, each container needs a Docker health check. Without one, you still get its status, such as **Running** or **Exited**.
 
 <!-- ha-marketplace:exclude-start -->
-## Install dococd-assistant
+## Install Doco-CD
 
-[![Open dococd-assistant in Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=jtenniswood&repository=dococd-assistant&category=integration)
+[![Open Doco-CD in Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=jtenniswood&repository=dococd-assistant&category=integration)
 
 On Home Assistant 2026.11 or later, open the button above, confirm the repository,
 choose **Install**, then restart Home Assistant. Connect GitHub if prompted.
@@ -90,17 +90,24 @@ will check the key and permissions during setup.
 
 ## Connect a machine
 
-[![Set up dococd-assistant in Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=dococd_assistant)
+[![Set up Doco-CD in Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=dococd_assistant)
 
-1. Use the setup button after restarting, or open **Settings → Devices & services → Add integration → dococd-assistant**.
+1. Use the setup button after restarting, or open **Settings → Devices & services → Add integration → Doco-CD**.
 2. Enter your server address and API key. A plain IP address uses HTTP on port 8080.
    You can also paste a full HTTPS address or a webhook URL ending in `/v1/webhook`.
-3. Leave **Docker context** blank for the main machine. Submit to test the connection.
-4. Check the container preview, edit the suggested machine name if you like, then submit.
+3. Choose a machine from the list. Home Assistant checks that Doco-CD can
+   reach it and shows its containers.
+4. Check the preview, edit the suggested name if you like, then submit.
 
-**Adding another machine?** Start setup again. For a separate Doco-CD server,
-enter its own address and key. For a machine managed by the same server, select
-the saved address, leave the API key blank and enter the Docker context name.
+**Adding another machine?** Start setup again. Select the saved server and leave
+the API key blank to reuse it. Machines already added are hidden. For a separate
+Doco-CD server, enter its own address and key.
+
+**Missing a machine?** Doco-CD has no API to list every connected machine.
+Home Assistant shows the main host and machines mentioned in up to 200 recent
+runs. A machine can disappear from the list after a Doco-CD restart or when
+its deployment history expires. Try again after its next deployment or choose
+**My machine is missing** and enter its name from Doco-CD.
 
 ## What you can monitor
 
@@ -142,7 +149,7 @@ to **Unhealthy** or **Exited**, or **Latest Doco-CD run** changing to **Failed**
 
 ## License
 
-dococd-assistant is licensed under the [Apache License 2.0](LICENSE).
+This Home Assistant integration is licensed under the [Apache License 2.0](LICENSE).
 
 
 ## Artwork
