@@ -2,8 +2,9 @@
 
 DOMAIN = "dococd_assistant"
 CONF_CONTEXT = "context"
+CONF_POLL_INTERVAL = "poll_interval"
 DEFAULT_CONTEXT = "default"
-POLL_INTERVAL = 30
+DEFAULT_POLL_INTERVAL = 60
 
 CONTAINER_STATES = (
     "created",

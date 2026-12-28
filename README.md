@@ -4,7 +4,7 @@
 
 Monitor Docker Compose containers and Doco-CD deployments from Home Assistant.
 Choose the machines you want to monitor from each Doco-CD server.
-The integration uses the Doco-CD REST API and refreshes every 30 seconds.
+The integration uses the Doco-CD REST API and checks each machine every 60 seconds by default.
 
 ## What you need
 
@@ -98,6 +98,9 @@ will check the key and permissions during setup.
 3. Choose a machine from the list. Home Assistant checks that Doco-CD can
    reach it and shows its containers.
 4. Check the preview, edit the suggested name if you like, then submit.
+
+To change how often a machine is checked, open **Settings → Devices & services → Doco-CD**,
+select **Configure** for that machine, and set **Check interval (seconds)**.
 
 **Adding another machine?** Start setup again. Select the saved server and leave
 the API key blank to reuse it. Machines already added are hidden. For a separate

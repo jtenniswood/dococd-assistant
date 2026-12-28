@@ -3,8 +3,14 @@
 from typing import Any
 
 import voluptuous as vol
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlowWithReload,
+)
 from homeassistant.const import CONF_API_KEY, CONF_NAME, CONF_URL
+from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
     SelectSelector,
@@ -26,7 +32,13 @@ from .api import (
     Snapshot,
     normalize_url,
 )
-from .const import CONF_CONTEXT, DEFAULT_CONTEXT, DOMAIN
+from .const import (
+    CONF_CONTEXT,
+    CONF_POLL_INTERVAL,
+    DEFAULT_CONTEXT,
+    DEFAULT_POLL_INTERVAL,
+    DOMAIN,
+)
 
 _PASSWORD = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
 
@@ -55,6 +67,12 @@ class DocoConfigFlow(ConfigFlow, domain=DOMAIN):
     _snapshot: Snapshot
     _machines: list[str]
 
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> DocoOptionsFlow:
+        """Open the monitoring settings for this machine."""
+        return DocoOptionsFlow()
+
     async def async_step_confirm(self, user_input=None) -> ConfigFlowResult:
         """Preview the inventory before enabling automatic discovery."""
         if user_input is not None:
@@ -81,7 +99,8 @@ class DocoConfigFlow(ConfigFlow, domain=DOMAIN):
             ),
             description_placeholders={
                 "summary": str(len(rows)),
-                "preview": "\n".join(rows[:20]),
+                "preview": "\n".join(rows),
+                "poll_interval": str(DEFAULT_POLL_INTERVAL),
             },
         )
 
@@ -318,3 +337,28 @@ class DocoConfigFlow(ConfigFlow, domain=DOMAIN):
             return {"base": "cannot_connect"}
         data[CONF_URL] = str(url)
         return {}
+
+
+class DocoOptionsFlow(OptionsFlowWithReload):
+    """Configure how often Home Assistant checks this machine."""
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Save the check interval and reload the connection."""
+        if user_input is not None:
+            return self.async_create_entry(data=user_input)
+
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(
+                        CONF_POLL_INTERVAL,
+                        default=self.config_entry.options.get(
+                            CONF_POLL_INTERVAL, DEFAULT_POLL_INTERVAL
+                        ),
+                    ): vol.All(int, vol.Range(min=1))
+                }
+            ),
+        )
