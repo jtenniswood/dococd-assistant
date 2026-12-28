@@ -1,0 +1,97 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add a Doco-CD machine",
+        "description": "Enter the Doco-CD address Home Assistant can reach and a key with projects:inspect and runs:read permissions.",
+        "data": {
+          "name": "Machine name",
+          "url": "Doco-CD base URL",
+          "context": "Docker context (optional)",
+          "api_key": "API key"
+        },
+        "data_description": {
+          "name": "A name you will recognize, such as NAS or Home Server.",
+          "url": "For example, https://doco.example.com or http://nas.local:8080.",
+          "context": "Leave blank for the default Docker host. For a remote Docker host, enter the context name configured in Doco-CD."
+        }
+      },
+      "reconfigure": {
+        "title": "Update the Doco-CD connection",
+        "data": {
+          "name": "Machine name",
+          "url": "Doco-CD base URL",
+          "api_key": "New API key"
+        },
+        "data_description": {
+          "api_key": "Leave blank to keep the current API key."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Replace the Doco-CD API key",
+        "data": {
+          "api_key": "New API key"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not reach the Doco-CD API. Check the address, port and network connection.",
+      "invalid_auth": "Enter a valid Doco-CD API key.",
+      "invalid_response": "This server did not return the expected Doco-CD API response. Check the base URL and Doco-CD version.",
+      "invalid_url": "Enter a full HTTP or HTTPS URL without credentials, a query or a fragment.",
+      "missing_permissions": "The API key needs projects:inspect and runs:read permissions.",
+      "name_required": "Enter a name for this machine.",
+      "unknown_context": "Doco-CD did not select the requested Docker context. Check the context name on that Doco-CD server."
+    },
+    "abort": {
+      "already_configured": "This Doco-CD address and Docker context are already configured."
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "connection": {
+        "name": "Connection"
+      }
+    },
+    "sensor": {
+      "latest_run": {
+        "name": "Latest Doco-CD run",
+        "state": {
+          "accepted": "Accepted",
+          "running": "Running",
+          "succeeded": "Succeeded",
+          "failed": "Failed",
+          "skipped": "Skipped",
+          "no_runs": "No recent runs"
+        }
+      },
+      "project_run": {
+        "name": "Latest deployment run",
+        "state": {
+          "accepted": "Accepted",
+          "running": "Running",
+          "succeeded": "Succeeded",
+          "failed": "Failed",
+          "skipped": "Skipped",
+          "no_runs": "No recent runs"
+        }
+      },
+      "container_status": {
+        "name": "{container} status",
+        "state": {
+          "created": "Created",
+          "dead": "Dead",
+          "exited": "Exited",
+          "healthy": "Healthy",
+          "paused": "Paused",
+          "removing": "Removing",
+          "restarting": "Restarting",
+          "running": "Running",
+          "starting": "Starting",
+          "unhealthy": "Unhealthy",
+          "unknown": "Unknown"
+        }
+      }
+    }
+  }
+}
